@@ -111,6 +111,16 @@ fun NiyyatAndFalScreen(
         }
     }
 
+    val homeRecentGhazals by androidx.compose.runtime.remember(allGhazals, sessionHistoryIds) {
+        androidx.compose.runtime.derivedStateOf {
+            if (allGhazals.isEmpty() || sessionHistoryIds.isEmpty()) {
+                emptyList()
+            } else {
+                sessionHistoryIds.take(3).mapNotNull { id -> allGhazals.getOrNull(id - 1) }
+            }
+        }
+    }
+
     androidx.compose.animation.Crossfade(
         targetState = currentFal,
         animationSpec = tween(140, easing = FastSmoothEasing),
@@ -119,19 +129,25 @@ fun NiyyatAndFalScreen(
     ) { ghazal ->
         if (ghazal == null) {
             NiyyatLandingView(
-                allGhazals = allGhazals,
-                sessionHistoryIds = sessionHistoryIds,
+                recentHistoryGhazals = homeRecentGhazals,
                 onDrawFal = onDrawFal,
                 onSelectHistoryGhazal = onSelectHistoryGhazal
             )
         } else {
+            val isBookmarked by androidx.compose.runtime.remember(ghazal.id, bookmarkedIds) {
+                androidx.compose.runtime.derivedStateOf { ghazal.id in bookmarkedIds }
+            }
+            val onToggleCurrentBookmark = androidx.compose.runtime.remember(ghazal.id, onToggleBookmark) {
+                { onToggleBookmark(ghazal.id) }
+            }
+
             FalReadingEditorialView(
                 ghazal = ghazal,
-                isBookmarked = ghazal.id in bookmarkedIds,
+                isBookmarked = isBookmarked,
                 onRedrawFal = onDrawFal,
                 onReturnToNiyyat = onReturnToNiyyat,
                 onNavigateAdjacent = onNavigateAdjacent,
-                onToggleBookmark = { onToggleBookmark(ghazal.id) },
+                onToggleBookmark = onToggleCurrentBookmark,
                 onShowToast = onShowToast
             )
         }
@@ -141,8 +157,7 @@ fun NiyyatAndFalScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NiyyatLandingView(
-    allGhazals: List<Ghazal>,
-    sessionHistoryIds: List<Int>,
+    recentHistoryGhazals: List<Ghazal>,
     onDrawFal: () -> Unit,
     onSelectHistoryGhazal: (Ghazal) -> Unit
 ) {
@@ -249,11 +264,8 @@ private fun NiyyatLandingView(
                 }
             }
 
-            // Recent Fals on Home Screen: Strictly limited to maximum 3 items (.take(3))
-            val homeRecentIds = androidx.compose.runtime.remember(sessionHistoryIds) {
-                sessionHistoryIds.take(3)
-            }
-            if (homeRecentIds.isNotEmpty() && allGhazals.isNotEmpty()) {
+            // Recent Fals on Home Screen: Strictly limited to maximum 3 items
+            if (recentHistoryGhazals.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -267,26 +279,26 @@ private fun NiyyatLandingView(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        homeRecentIds.forEach { id ->
-                            val ghazal = allGhazals.getOrNull(id - 1)
-                            if (ghazal != null) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colors.cardSurface,
-                                    border = BorderStroke(1.dp, colors.hairlineBorder),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clickable { onSelectHistoryGhazal(ghazal) }
-                                        .testTag("history_chip_${ghazal.id}")
-                                ) {
-                                    Text(
-                                        text = ghazal.title,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Medium,
-                                        color = colors.inkPrimary,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                    )
-                                }
+                        recentHistoryGhazals.forEach { ghazal ->
+                            val onHistoryChipClick = androidx.compose.runtime.remember(ghazal, onSelectHistoryGhazal) {
+                                { onSelectHistoryGhazal(ghazal) }
+                            }
+                            Surface(
+                                onClick = onHistoryChipClick,
+                                shape = CircleShape,
+                                color = colors.cardSurface,
+                                border = BorderStroke(1.dp, colors.hairlineBorder),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("history_chip_${ghazal.id}")
+                            ) {
+                                Text(
+                                    text = ghazal.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.inkPrimary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
                             }
                         }
                     }
@@ -376,14 +388,6 @@ private fun HoldToDrawFalButton(
     val isPastMidpoint by androidx.compose.runtime.remember {
         androidx.compose.runtime.derivedStateOf { progress.value > 0.45f }
     }
-    val buttonScaleState = androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (isHolding) 0.98f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "hold_btn_scale"
-    )
 
     // Hardware-accelerated zero-clipping, zero-Path, DrawScope-only button
     Box(
@@ -568,6 +572,70 @@ private fun FalReadingEditorialView(
     val toastTafsirCopied = stringResource(R.string.toast_copied_tafsir)
     val toastFullCopied = stringResource(R.string.toast_copied_full)
 
+    val onPrevGhazal = androidx.compose.runtime.remember(onNavigateAdjacent) { { onNavigateAdjacent(-1) } }
+    val onNextGhazal = androidx.compose.runtime.remember(onNavigateAdjacent) { { onNavigateAdjacent(1) } }
+
+    val onCopyTafsirAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastTafsirCopied) {
+        {
+            CopyShareHelper.copyToClipboard(
+                context = context,
+                label = "تفسیر ${ghazal.title}",
+                text = ghazal.formatTafsirOnly()
+            )
+            onShowToast(toastTafsirCopied)
+        }
+    }
+    val onShareTafsirAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastTafsirCopied) {
+        {
+            val shared = CopyShareHelper.shareOrFallbackCopy(
+                context = context,
+                subject = "تفسیر ${ghazal.title}",
+                text = ghazal.formatTafsirOnly()
+            )
+            if (!shared) onShowToast(toastTafsirCopied)
+        }
+    }
+    val onCopyPoemAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastPoemCopied) {
+        {
+            CopyShareHelper.copyToClipboard(
+                context = context,
+                label = ghazal.title,
+                text = ghazal.formatPoemOnly()
+            )
+            onShowToast(toastPoemCopied)
+        }
+    }
+    val onSharePoemAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastPoemCopied) {
+        {
+            val shared = CopyShareHelper.shareOrFallbackCopy(
+                context = context,
+                subject = ghazal.title,
+                text = ghazal.formatPoemOnly()
+            )
+            if (!shared) onShowToast(toastPoemCopied)
+        }
+    }
+    val onCopyFullFalAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastFullCopied) {
+        {
+            CopyShareHelper.copyToClipboard(
+                context = context,
+                label = "فال حافظ - ${ghazal.title}",
+                text = ghazal.formatFullFal()
+            )
+            onShowToast(toastFullCopied)
+        }
+    }
+    val onShareFullFalAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastFullCopied) {
+        {
+            val shared = CopyShareHelper.shareOrFallbackCopy(
+                context = context,
+                subject = "فال حافظ - ${ghazal.title}",
+                text = ghazal.formatFullFal()
+            )
+            if (!shared) onShowToast(toastFullCopied)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -601,12 +669,11 @@ private fun FalReadingEditorialView(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
+                            onClick = onPrevGhazal,
                             shape = CircleShape,
                             color = colors.elevatedSurface,
                             modifier = Modifier
                                 .size(38.dp)
-                                .clip(CircleShape)
-                                .clickable { onNavigateAdjacent(-1) }
                                 .testTag("prev_ghazal_button")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -643,12 +710,11 @@ private fun FalReadingEditorialView(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Surface(
+                                onClick = onToggleBookmark,
                                 shape = CircleShape,
                                 color = if (isBookmarked) colors.accentTurquoiseSoft else colors.elevatedSurface,
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .clip(CircleShape)
-                                    .clickable(onClick = onToggleBookmark)
                                     .testTag("bookmark_toggle_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -662,12 +728,11 @@ private fun FalReadingEditorialView(
                             }
 
                             Surface(
+                                onClick = onNextGhazal,
                                 shape = CircleShape,
                                 color = colors.elevatedSurface,
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onNavigateAdjacent(1) }
                                     .testTag("next_ghazal_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -754,7 +819,6 @@ private fun FalReadingEditorialView(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     // Quick Segmented View Switcher: [شعر و تفسیر] | [تفسیر فال] | [متن غزل]
-                    // Zero-scroll instant access to Tafsir or Poem!
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = colors.elevatedSurface,
@@ -785,13 +849,12 @@ private fun FalReadingEditorialView(
                                 }
 
                                 Surface(
+                                    onClick = { viewMode = mode },
                                     shape = RoundedCornerShape(12.dp),
                                     color = pillBg,
                                     border = if (selected) BorderStroke(1.dp, colors.hairlineBorder) else null,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { viewMode = mode }
                                         .testTag("view_mode_${mode.id}")
                                 ) {
                                     Row(
@@ -823,10 +886,16 @@ private fun FalReadingEditorialView(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. Main Content Area (Zero SubcomposeLayout overhead)
-            val containerMaxWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
-            val isDualColumn = containerMaxWidth >= 700.dp && viewMode == FalContentViewMode.COMBINED
-            val isWideCouplets = containerMaxWidth >= 520.dp
+            // 2. Main Content Area (Zero SubcomposeLayout overhead + derivedStateOf layout flags)
+            val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+            val isDualColumn by androidx.compose.runtime.remember(screenWidthDp, viewMode) {
+                androidx.compose.runtime.derivedStateOf {
+                    screenWidthDp >= 700 && viewMode == FalContentViewMode.COMBINED
+                }
+            }
+            val isWideCouplets by androidx.compose.runtime.remember(screenWidthDp) {
+                androidx.compose.runtime.derivedStateOf { screenWidthDp >= 520 }
+            }
 
             if (isDualColumn) {
                 Row(
@@ -840,22 +909,8 @@ private fun FalReadingEditorialView(
                     ) {
                         CompactTafsirCard(
                             ghazal = ghazal,
-                            onCopyTafsir = {
-                                CopyShareHelper.copyToClipboard(
-                                    context = context,
-                                    label = "تفسیر ${ghazal.title}",
-                                    text = ghazal.formatTafsirOnly()
-                                )
-                                onShowToast(toastTafsirCopied)
-                            },
-                            onShareTafsir = {
-                                val shared = CopyShareHelper.shareOrFallbackCopy(
-                                    context = context,
-                                    subject = "تفسیر ${ghazal.title}",
-                                    text = ghazal.formatTafsirOnly()
-                                )
-                                if (!shared) onShowToast(toastTafsirCopied)
-                            }
+                            onCopyTafsir = onCopyTafsirAction,
+                            onShareTafsir = onShareTafsirAction
                         )
                     }
 
@@ -863,22 +918,8 @@ private fun FalReadingEditorialView(
                         CompactPoemCard(
                             ghazal = ghazal,
                             isWideCouplets = true,
-                            onCopyPoem = {
-                                CopyShareHelper.copyToClipboard(
-                                    context = context,
-                                    label = ghazal.title,
-                                    text = ghazal.formatPoemOnly()
-                                )
-                                onShowToast(toastPoemCopied)
-                            },
-                            onSharePoem = {
-                                val shared = CopyShareHelper.shareOrFallbackCopy(
-                                    context = context,
-                                    subject = ghazal.title,
-                                    text = ghazal.formatPoemOnly()
-                                )
-                                if (!shared) onShowToast(toastPoemCopied)
-                            }
+                            onCopyPoem = onCopyPoemAction,
+                            onSharePoem = onSharePoemAction
                         )
                     }
                 }
@@ -890,84 +931,28 @@ private fun FalReadingEditorialView(
                     if (viewMode == FalContentViewMode.TAFSIR_ONLY) {
                         CompactTafsirCard(
                             ghazal = ghazal,
-                            onCopyTafsir = {
-                                CopyShareHelper.copyToClipboard(
-                                    context = context,
-                                    label = "تفسیر ${ghazal.title}",
-                                    text = ghazal.formatTafsirOnly()
-                                )
-                                onShowToast(toastTafsirCopied)
-                            },
-                            onShareTafsir = {
-                                val shared = CopyShareHelper.shareOrFallbackCopy(
-                                    context = context,
-                                    subject = "تفسیر ${ghazal.title}",
-                                    text = ghazal.formatTafsirOnly()
-                                )
-                                if (!shared) onShowToast(toastTafsirCopied)
-                            }
+                            onCopyTafsir = onCopyTafsirAction,
+                            onShareTafsir = onShareTafsirAction
                         )
                     } else if (viewMode == FalContentViewMode.POEM_ONLY) {
                         CompactPoemCard(
                             ghazal = ghazal,
                             isWideCouplets = isWideCouplets,
-                            onCopyPoem = {
-                                CopyShareHelper.copyToClipboard(
-                                    context = context,
-                                    label = ghazal.title,
-                                    text = ghazal.formatPoemOnly()
-                                )
-                                onShowToast(toastPoemCopied)
-                            },
-                            onSharePoem = {
-                                val shared = CopyShareHelper.shareOrFallbackCopy(
-                                    context = context,
-                                    subject = ghazal.title,
-                                    text = ghazal.formatPoemOnly()
-                                )
-                                if (!shared) onShowToast(toastPoemCopied)
-                            }
+                            onCopyPoem = onCopyPoemAction,
+                            onSharePoem = onSharePoemAction
                         )
                     } else {
                         CompactTafsirCard(
                             ghazal = ghazal,
-                            onCopyTafsir = {
-                                CopyShareHelper.copyToClipboard(
-                                    context = context,
-                                    label = "تفسیر ${ghazal.title}",
-                                    text = ghazal.formatTafsirOnly()
-                                )
-                                onShowToast(toastTafsirCopied)
-                            },
-                            onShareTafsir = {
-                                val shared = CopyShareHelper.shareOrFallbackCopy(
-                                    context = context,
-                                    subject = "تفسیر ${ghazal.title}",
-                                    text = ghazal.formatTafsirOnly()
-                                )
-                                if (!shared) onShowToast(toastTafsirCopied)
-                            }
+                            onCopyTafsir = onCopyTafsirAction,
+                            onShareTafsir = onShareTafsirAction
                         )
 
                         CompactPoemCard(
                             ghazal = ghazal,
                             isWideCouplets = isWideCouplets,
-                            onCopyPoem = {
-                                CopyShareHelper.copyToClipboard(
-                                    context = context,
-                                    label = ghazal.title,
-                                    text = ghazal.formatPoemOnly()
-                                )
-                                onShowToast(toastPoemCopied)
-                            },
-                            onSharePoem = {
-                                val shared = CopyShareHelper.shareOrFallbackCopy(
-                                    context = context,
-                                    subject = ghazal.title,
-                                    text = ghazal.formatPoemOnly()
-                                )
-                                if (!shared) onShowToast(toastPoemCopied)
-                            }
+                            onCopyPoem = onCopyPoemAction,
+                            onSharePoem = onSharePoemAction
                         )
                     }
                 }
@@ -990,14 +975,7 @@ private fun FalReadingEditorialView(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
-                        onClick = {
-                            CopyShareHelper.copyToClipboard(
-                                context = context,
-                                label = "فال حافظ - ${ghazal.title}",
-                                text = ghazal.formatFullFal()
-                            )
-                            onShowToast(toastFullCopied)
-                        },
+                        onClick = onCopyFullFalAction,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accentTurquoise,
@@ -1027,14 +1005,7 @@ private fun FalReadingEditorialView(
                     }
 
                     OutlinedButton(
-                        onClick = {
-                            val shared = CopyShareHelper.shareOrFallbackCopy(
-                                context = context,
-                                subject = "فال حافظ - ${ghazal.title}",
-                                text = ghazal.formatFullFal()
-                            )
-                            if (!shared) onShowToast(toastFullCopied)
-                        },
+                        onClick = onShareFullFalAction,
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, colors.accentTurquoise),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -1270,6 +1241,9 @@ private fun CompactCoupletRow(
     isWideLayout: Boolean
 ) {
     val colors = LocalEditorialColors.current
+    val indexFa = androidx.compose.runtime.remember(index) {
+        PersianNumerals.toPersian(index)
+    }
 
     if (isWideLayout) {
         // Side-by-side hemistichs on wide phones/tablets
@@ -1279,7 +1253,7 @@ private fun CompactCoupletRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = PersianNumerals.toPersian(index),
+                text = indexFa,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = colors.accentTurquoise
@@ -1312,7 +1286,7 @@ private fun CompactCoupletRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${PersianNumerals.toPersian(index)}.",
+                    text = "$indexFa.",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = colors.accentTurquoise,
@@ -1353,13 +1327,11 @@ private fun CompactInlineActionPill(
     val colors = LocalEditorialColors.current
 
     Surface(
+        onClick = onClick,
         shape = CircleShape,
         color = colors.elevatedSurface,
         border = BorderStroke(1.dp, colors.hairlineBorder),
-        modifier = Modifier
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .testTag(testTag)
+        modifier = Modifier.testTag(testTag)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),

@@ -39,6 +39,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,15 @@ fun DivanBrowserScreen(
     }
 
     val colors = LocalEditorialColors.current
+    val showClearSearch by remember(searchQuery) {
+        androidx.compose.runtime.derivedStateOf { searchQuery.isNotEmpty() }
+    }
+    val onClearSearch = remember(onSearchQueryChange) {
+        { onSearchQueryChange("") }
+    }
+    val countSummaryText = remember(filteredGhazals.size, allCount) {
+        "نمایش ${PersianNumerals.toPersian(filteredGhazals.size)} از ${PersianNumerals.toPersian(allCount)} غزل"
+    }
 
     Box(
         modifier = modifier
@@ -104,9 +115,9 @@ fun DivanBrowserScreen(
                     )
                 },
                 trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
+                    if (showClearSearch) {
                         IconButton(
-                            onClick = { onSearchQueryChange("") },
+                            onClick = onClearSearch,
                             modifier = Modifier.testTag("clear_search_button")
                         ) {
                             Icon(
@@ -142,7 +153,7 @@ fun DivanBrowserScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "نمایش ${PersianNumerals.toPersian(filteredGhazals.size)} از ${PersianNumerals.toPersian(allCount)} غزل",
+                    text = countSummaryText,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.accentTurquoise,
@@ -169,11 +180,21 @@ fun DivanBrowserScreen(
                     key = { it.id },
                     contentType = { "ghazal_card" }
                 ) { ghazal ->
+                    val isBookmarked by remember(ghazal.id, bookmarkedIds) {
+                        androidx.compose.runtime.derivedStateOf { ghazal.id in bookmarkedIds }
+                    }
+                    val onCardClick = remember(ghazal, onSelectGhazal) {
+                        { onSelectGhazal(ghazal) }
+                    }
+                    val onBookmarkClick = remember(ghazal.id, onToggleBookmark) {
+                        { onToggleBookmark(ghazal.id) }
+                    }
+
                     GhazalEditorialCard(
                         ghazal = ghazal,
-                        isBookmarked = ghazal.id in bookmarkedIds,
-                        onClick = { onSelectGhazal(ghazal) },
-                        onToggleBookmark = { onToggleBookmark(ghazal.id) }
+                        isBookmarked = isBookmarked,
+                        onClick = onCardClick,
+                        onToggleBookmark = onBookmarkClick
                     )
                 }
             }
@@ -197,16 +218,21 @@ fun RecentFalsScreen(
     }
 
     val colors = LocalEditorialColors.current
-    val recentGhazals = remember(allGhazals, recentIds) {
-        if (allGhazals.isEmpty()) emptyList()
-        else recentIds.mapNotNull { id -> allGhazals.getOrNull(id - 1) }
+    val recentGhazals by remember(allGhazals, recentIds) {
+        androidx.compose.runtime.derivedStateOf {
+            if (allGhazals.isEmpty()) emptyList()
+            else recentIds.mapNotNull { id -> allGhazals.getOrNull(id - 1) }
+        }
+    }
+    val recentCountSubtitle = remember(recentGhazals.size) {
+        "${PersianNumerals.toPersian(recentGhazals.size)} تفأل ثبت‌شده"
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.paperBackground),
-        contentAlignment = Alignment.TopCenter
+            contentAlignment = Alignment.TopCenter
     ) {
         if (recentGhazals.isEmpty()) {
             Column(
@@ -268,7 +294,7 @@ fun RecentFalsScreen(
                             color = colors.inkPrimary
                         )
                         Text(
-                            text = "${PersianNumerals.toPersian(recentGhazals.size)} تفأل ثبت‌شده",
+                            text = recentCountSubtitle,
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.accentTurquoise
                         )
@@ -310,11 +336,21 @@ fun RecentFalsScreen(
                         key = { it.id },
                         contentType = { "ghazal_card" }
                     ) { ghazal ->
+                        val isBookmarked by remember(ghazal.id, bookmarkedIds) {
+                            androidx.compose.runtime.derivedStateOf { ghazal.id in bookmarkedIds }
+                        }
+                        val onCardClick = remember(ghazal, onSelectGhazal) {
+                            { onSelectGhazal(ghazal) }
+                        }
+                        val onBookmarkClick = remember(ghazal.id, onToggleBookmark) {
+                            { onToggleBookmark(ghazal.id) }
+                        }
+
                         GhazalEditorialCard(
                             ghazal = ghazal,
-                            isBookmarked = ghazal.id in bookmarkedIds,
-                            onClick = { onSelectGhazal(ghazal) },
-                            onToggleBookmark = { onToggleBookmark(ghazal.id) }
+                            isBookmarked = isBookmarked,
+                            onClick = onCardClick,
+                            onToggleBookmark = onBookmarkClick
                         )
                     }
                 }
@@ -337,8 +373,10 @@ fun BookmarksScreen(
     }
 
     val colors = LocalEditorialColors.current
-    val bookmarkedGhazals = remember(allGhazals, bookmarkedIds) {
-        allGhazals.filter { it.id in bookmarkedIds }
+    val bookmarkedGhazals by remember(allGhazals, bookmarkedIds) {
+        androidx.compose.runtime.derivedStateOf {
+            allGhazals.filter { it.id in bookmarkedIds }
+        }
     }
 
     Box(
@@ -405,11 +443,18 @@ fun BookmarksScreen(
                     key = { it.id },
                     contentType = { "ghazal_card" }
                 ) { ghazal ->
+                    val onCardClick = remember(ghazal, onSelectGhazal) {
+                        { onSelectGhazal(ghazal) }
+                    }
+                    val onBookmarkClick = remember(ghazal.id, onToggleBookmark) {
+                        { onToggleBookmark(ghazal.id) }
+                    }
+
                     GhazalEditorialCard(
                         ghazal = ghazal,
                         isBookmarked = true,
-                        onClick = { onSelectGhazal(ghazal) },
-                        onToggleBookmark = { onToggleBookmark(ghazal.id) }
+                        onClick = onCardClick,
+                        onToggleBookmark = onBookmarkClick
                     )
                 }
             }

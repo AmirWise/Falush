@@ -121,6 +121,9 @@ fun FaleHafezAppContent(
 ) {
     val colors = LocalEditorialColors.current
     val backToNiyyatTab = remember(onSelectTab) { { onSelectTab(AppTab.NIYYAT) } }
+    val isToastVisible by remember(uiState.toastMessage) {
+        androidx.compose.runtime.derivedStateOf { uiState.toastMessage != null }
+    }
 
     LaunchedEffect(uiState.toastMessage) {
         if (uiState.toastMessage != null) {
@@ -181,7 +184,7 @@ fun FaleHafezAppContent(
                             onSearchQueryChange = onSearchQueryChange,
                             onSelectGhazal = onSelectGhazal,
                             onToggleBookmark = onToggleBookmark,
-                            onBackToNiyyat = { onSelectTab(AppTab.NIYYAT) }
+                            onBackToNiyyat = backToNiyyatTab
                         )
                     }
 
@@ -193,7 +196,7 @@ fun FaleHafezAppContent(
                             onSelectGhazal = onSelectGhazal,
                             onToggleBookmark = onToggleBookmark,
                             onClearRecent = onClearRecentFals,
-                            onBackToNiyyat = { onSelectTab(AppTab.NIYYAT) }
+                            onBackToNiyyat = backToNiyyatTab
                         )
                     }
 
@@ -203,7 +206,7 @@ fun FaleHafezAppContent(
                             bookmarkedIds = uiState.settings.bookmarkedIds,
                             onSelectGhazal = onSelectGhazal,
                             onToggleBookmark = onToggleBookmark,
-                            onBackToNiyyat = { onSelectTab(AppTab.NIYYAT) }
+                            onBackToNiyyat = backToNiyyatTab
                         )
                     }
                 }
@@ -211,7 +214,7 @@ fun FaleHafezAppContent(
 
             // Floating Pill Toast Confirmation above the Dock
             AnimatedVisibility(
-                visible = uiState.toastMessage != null,
+                visible = isToastVisible,
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut() + slideOutVertically { it / 2 },
                 modifier = Modifier
@@ -247,8 +250,6 @@ fun FaleHafezAppContent(
             // Modern 4-Tab Floating Bottom Navigation Dock
             FloatingBottomDock(
                 activeTab = uiState.activeTab,
-                recentFalsCount = uiState.sessionHistoryIds.size,
-                bookmarksCount = uiState.settings.bookmarkedIds.size,
                 onSelectTab = onSelectTab,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )

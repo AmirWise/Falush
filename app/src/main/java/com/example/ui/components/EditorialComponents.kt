@@ -238,8 +238,6 @@ fun EditorialTopBar(
 @Composable
 fun FloatingBottomDock(
     activeTab: AppTab,
-    recentFalsCount: Int,
-    bookmarksCount: Int,
     onSelectTab: (AppTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -252,6 +250,11 @@ fun FloatingBottomDock(
         ),
         label = "dock_sliding_pill_index"
     )
+
+    val onClickNiyyat = androidx.compose.runtime.remember(onSelectTab) { { onSelectTab(AppTab.NIYYAT) } }
+    val onClickDivan = androidx.compose.runtime.remember(onSelectTab) { { onSelectTab(AppTab.DIVAN) } }
+    val onClickRecent = androidx.compose.runtime.remember(onSelectTab) { { onSelectTab(AppTab.RECENT_FALS) } }
+    val onClickBookmarks = androidx.compose.runtime.remember(onSelectTab) { { onSelectTab(AppTab.BOOKMARKS) } }
 
     Box(
         modifier = modifier
@@ -300,7 +303,7 @@ fun FloatingBottomDock(
                     label = stringResource(R.string.tab_niyyat),
                     selectedIcon = Icons.Filled.AutoAwesome,
                     unselectedIcon = Icons.Outlined.AutoAwesome,
-                    onClick = { onSelectTab(AppTab.NIYYAT) },
+                    onClick = onClickNiyyat,
                     testTag = "nav_tab_niyyat",
                     modifier = Modifier.weight(1f)
                 )
@@ -310,7 +313,7 @@ fun FloatingBottomDock(
                     label = stringResource(R.string.tab_divan),
                     selectedIcon = Icons.Filled.MenuBook,
                     unselectedIcon = Icons.Outlined.MenuBook,
-                    onClick = { onSelectTab(AppTab.DIVAN) },
+                    onClick = onClickDivan,
                     testTag = "nav_tab_divan",
                     modifier = Modifier.weight(1f)
                 )
@@ -320,7 +323,7 @@ fun FloatingBottomDock(
                     label = stringResource(R.string.tab_recent_fals),
                     selectedIcon = Icons.Filled.History,
                     unselectedIcon = Icons.Outlined.History,
-                    onClick = { onSelectTab(AppTab.RECENT_FALS) },
+                    onClick = onClickRecent,
                     testTag = "nav_tab_recent",
                     modifier = Modifier.weight(1f)
                 )
@@ -330,7 +333,7 @@ fun FloatingBottomDock(
                     label = stringResource(R.string.tab_bookmarks),
                     selectedIcon = Icons.Filled.Bookmark,
                     unselectedIcon = Icons.Outlined.BookmarkBorder,
-                    onClick = { onSelectTab(AppTab.BOOKMARKS) },
+                    onClick = onClickBookmarks,
                     testTag = "nav_tab_bookmarks",
                     modifier = Modifier.weight(1f)
                 )
@@ -654,7 +657,9 @@ fun TypographyAndThemeSheet(
                     Spacer(modifier = Modifier.height(20.dp))
 
                     // 3. Font Scale Slider
-                    val percentageFa = PersianNumerals.toPersian(((fontScale * 100).roundToInt()))
+                    val percentageFa = androidx.compose.runtime.remember(fontScale) {
+                        PersianNumerals.toPersian(((fontScale * 100).roundToInt()))
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -730,9 +735,33 @@ fun TypographyAndThemeSheet(
                 contentType = { "font_preview_card" }
             ) { fontOption ->
                 val selected = fontOption == selectedFont
-                val optionFontFamily = fontOption.toFontFamily()
+                val optionFontFamily = androidx.compose.runtime.remember(fontOption) {
+                    fontOption.toFontFamily()
+                }
+                val titleTextStyle = androidx.compose.runtime.remember(fontOption, colors.inkPrimary) {
+                    androidx.compose.ui.text.TextStyle(
+                        fontFamily = optionFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        lineHeight = (28 * fontOption.lineHeightMultiplier).sp,
+                        color = colors.inkPrimary
+                    )
+                }
+                val previewTextStyle = androidx.compose.runtime.remember(fontOption, colors.accentTurquoise) {
+                    androidx.compose.ui.text.TextStyle(
+                        fontFamily = optionFontFamily,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 15.sp,
+                        lineHeight = (26 * fontOption.lineHeightMultiplier).sp,
+                        color = colors.accentTurquoise
+                    )
+                }
+                val onSelectThisFont = androidx.compose.runtime.remember(fontOption, onSelectFont) {
+                    { onSelectFont(fontOption) }
+                }
 
                 Surface(
+                    onClick = onSelectThisFont,
                     shape = RoundedCornerShape(20.dp),
                     color = if (selected) colors.accentTurquoiseSoft else colors.cardSurface,
                     border = BorderStroke(
@@ -741,8 +770,6 @@ fun TypographyAndThemeSheet(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onSelectFont(fontOption) }
                         .testTag("font_option_${fontOption.id}")
                 ) {
                     Row(
@@ -755,29 +782,20 @@ fun TypographyAndThemeSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = fontOption.titleFa,
-                                style = androidx.compose.ui.text.TextStyle(
-                                    fontFamily = optionFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    lineHeight = (28 * fontOption.lineHeightMultiplier).sp,
-                                    color = colors.inkPrimary
-                                )
+                                style = titleTextStyle
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) colors.cardSurface.copy(alpha = 0.7f) else colors.elevatedSurface,
-                                modifier = Modifier.fillMaxWidth()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        color = if (selected) colors.cardSurface.copy(alpha = 0.7f) else colors.elevatedSurface,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
                             ) {
                                 Text(
                                     text = "«دل می‌رود ز دستم صاحب‌دلان خدا را»",
-                                    style = androidx.compose.ui.text.TextStyle(
-                                        fontFamily = optionFontFamily,
-                                        fontWeight = FontWeight.Normal,
-                                        fontSize = 15.sp,
-                                        lineHeight = (26 * fontOption.lineHeightMultiplier).sp,
-                                        color = colors.accentTurquoise
-                                    ),
+                                    style = previewTextStyle,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                 )
                             }
@@ -785,7 +803,7 @@ fun TypographyAndThemeSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                         RadioButton(
                             selected = selected,
-                            onClick = { onSelectFont(fontOption) },
+                            onClick = onSelectThisFont,
                             colors = RadioButtonDefaults.colors(
                                 selectedColor = colors.accentTurquoise,
                                 unselectedColor = colors.inkSecondary
