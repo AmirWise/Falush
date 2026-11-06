@@ -1,0 +1,6 @@
+{
+  "name": "فالوش",
+  "description": "فالوش (فال آفلاین حافظ) — دیوان کامل ۴۹۵ غزل حافظ شیرازی به همراه تفسیر جامع، کاملاً آفلاین با تایپوگرافی و پالت‌های رنگی متنوع",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
