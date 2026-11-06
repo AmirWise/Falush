@@ -721,25 +721,13 @@ fun TypographyAndThemeSheet(
                                     style = androidx.compose.ui.text.TextStyle(
                                         fontFamily = optionFontFamily,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 19.sp,
-                                        lineHeight = (30 * fontOption.lineHeightMultiplier).sp,
+                                        fontSize = 18.sp,
+                                        lineHeight = (28 * fontOption.lineHeightMultiplier).sp,
                                         color = colors.inkPrimary
                                     )
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                // Font Description rendered in its OWN font family
-                                Text(
-                                    text = fontOption.subtitleFa,
-                                    style = androidx.compose.ui.text.TextStyle(
-                                        fontFamily = optionFontFamily,
-                                        fontWeight = FontWeight.Normal,
-                                        fontSize = 14.sp,
-                                        lineHeight = previewLineHeight,
-                                        color = colors.inkSecondary
-                                    )
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                // Live Poetic Sample Couplet rendered in its OWN font family
+                                Spacer(modifier = Modifier.height(6.dp))
+                                // Live Poetic Sample Couplet rendered in its OWN font family (no extra description line)
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (selected) colors.cardSurface.copy(alpha = 0.7f) else colors.elevatedSurface,
@@ -772,7 +760,47 @@ fun TypographyAndThemeSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(36.dp))
+            Spacer(modifier = Modifier.height(20.dp))
+            HorizontalDivider(thickness = 1.dp, color = colors.hairlineBorder)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Ownership & Studio Credit Section (وایز استودیو | Wise Studio)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.cardSurface,
+                border = BorderStroke(1.dp, colors.hairlineBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wise_studio_credit_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "طراحی، توسعه و مالکیت اثر",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.inkSecondary
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.accentTurquoiseSoft
+                    ) {
+                        Text(
+                            text = stringResource(R.string.wise_studio_credit),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.accentTurquoise,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
         }
     }
 }

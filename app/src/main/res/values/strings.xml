@@ -8,8 +8,11 @@
     <string name="tab_bookmarks">نشان‌شده‌ها</string>
     <string name="niyyat_heading">نیت کنید و تفأل بزنید</string>
     <string name="niyyat_invocation">ای حافظ شیرازی! تو محرم هر رازی! تو را به خدا و به شاخ نباتت قسم می‌دهم که هر چه صلاح و مصلحت می‌بینی برایم آشکار و آرزوی مرا برآورده سازی.</string>
-    <string name="niyyat_instruction">چشمان خود را ببندید، نیت قلبی خود را در ذهن مرور کنید و با آرامش دکمهٔ زیر را لمس نمایید.</string>
+    <string name="niyyat_instruction">چشمان خود را ببندید و نیت قلبی خود را در ذهن مرور کنید.</string>
     <string name="btn_draw_fal">گشودن فال حافظ</string>
+    <string name="btn_draw_fal_hint">برای تفأل، دکمه را لمس کنید و نگه دارید</string>
+    <string name="btn_holding_fal">در حال نیت و گشودن فال…</string>
+    <string name="wise_studio_credit">وایز استودیو | Wise Studio</string>
     <string name="btn_redraw_fal">فال مجدد</string>
     <string name="btn_back_to_niyyat">بازگشت به صفحهٔ اصلی (نیت)</string>
     <string name="section_tafsir_title">تفسیر و تأویل فال</string>

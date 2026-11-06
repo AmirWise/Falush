@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,7 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -77,6 +80,7 @@ import com.example.model.Ghazal
 import com.example.ui.theme.LocalEditorialColors
 import com.example.util.CopyShareHelper
 import com.example.util.PersianNumerals
+import kotlinx.coroutines.launch
 
 private val FastSmoothEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 
@@ -180,7 +184,7 @@ private fun NiyyatLandingView(
                         border = BorderStroke(1.dp, colors.hairlineBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(148.dp)
+                            .height(144.dp)
                             .clip(RoundedCornerShape(20.dp))
                     ) {
                         Image(
@@ -191,7 +195,7 @@ private fun NiyyatLandingView(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Surface(
                         shape = CircleShape,
@@ -206,7 +210,7 @@ private fun NiyyatLandingView(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
                         text = stringResource(R.string.niyyat_heading),
@@ -242,87 +246,19 @@ private fun NiyyatLandingView(
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    Button(
-                        onClick = onDrawFal,
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.accentTurquoise,
-                            contentColor = Color.White
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(
-                            defaultElevation = 4.dp,
-                            pressedElevation = 1.dp
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("draw_fal_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.btn_draw_fal),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
+                    // Full-Width Rounded Editorial Hold-to-Draw Button with Liquid Wave Animation
+                    HoldToDrawFalButton(
+                        onDrawComplete = onDrawFal
+                    )
                 }
             }
 
-            // Compact Feature Stats Card
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.cardSurface,
-                border = BorderStroke(1.dp, colors.hairlineBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "آرشیو کامل و آفلاین غزلیات",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.inkPrimary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "تمامی ۴۹۵ غزل به همراه تفسیر معتبر، بدون نیاز به اینترنت و با سرعت آنی.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.inkSecondary
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = colors.accentTurquoiseSoft
-                    ) {
-                        Text(
-                            text = PersianNumerals.toPersian(allGhazals.size),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.accentTurquoise,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-
-            // Session Recent Draws
-            if (sessionHistoryIds.isNotEmpty() && allGhazals.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
+            // Recent Fals on Home Screen: Strictly limited to maximum 3 items (.take(3))
+            val homeRecentIds = sessionHistoryIds.take(3)
+            if (homeRecentIds.isNotEmpty() && allGhazals.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = stringResource(R.string.history_section_title),
@@ -335,7 +271,7 @@ private fun NiyyatLandingView(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        sessionHistoryIds.forEach { id ->
+                        homeRecentIds.forEach { id ->
                             val ghazal = allGhazals.getOrNull(id - 1)
                             if (ghazal != null) {
                                 Surface(
@@ -362,7 +298,309 @@ private fun NiyyatLandingView(
                 }
             }
 
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Subtle Editorial Ownership Footer (وایز استودیو | Wise Studio)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .testTag("home_wise_studio_footer")
+            ) {
+                Text(
+                    text = "طراحی و توسعه توسط ",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.inkSecondary.copy(alpha = 0.75f)
+                )
+                Text(
+                    text = stringResource(R.string.wise_studio_credit),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.accentTurquoise
+                )
+            }
+
             Spacer(modifier = Modifier.height(105.dp))
+        }
+    }
+}
+
+@Composable
+private fun HoldToDrawFalButton(
+    onDrawComplete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalEditorialColors.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val interactionSource = androidx.compose.runtime.remember {
+        androidx.compose.foundation.interaction.MutableInteractionSource()
+    }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val progress = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    var showBriefTapHint by androidx.compose.runtime.remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(isPressed) {
+        if (isPressed) {
+            showBriefTapHint = false
+            haptic.performHapticFeedback(
+                androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
+            )
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = 2000,
+                    easing = androidx.compose.animation.core.LinearEasing
+                )
+            )
+            if (progress.value >= 0.99f) {
+                haptic.performHapticFeedback(
+                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
+                )
+                onDrawComplete()
+                progress.snapTo(0f)
+            }
+        } else {
+            val stoppedAt = progress.value
+            if (stoppedAt > 0.01f && stoppedAt < 0.35f) {
+                showBriefTapHint = true
+            }
+            if (stoppedAt > 0f && stoppedAt < 0.99f) {
+                progress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 280, easing = FastSmoothEasing)
+                )
+            } else {
+                progress.snapTo(0f)
+            }
+        }
+    }
+
+    val isHolding = isPressed
+    val buttonScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isHolding) 0.98f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "hold_btn_scale"
+    )
+
+    val buttonShape = RoundedCornerShape(22.dp)
+    val borderColor by animateColorAsState(
+        targetValue = if (isHolding) colors.accentGold.copy(alpha = 0.85f) else colors.accentTurquoise.copy(alpha = 0.55f),
+        animationSpec = tween(220),
+        label = "hold_btn_border"
+    )
+
+    Surface(
+        shape = buttonShape,
+        color = colors.elevatedSurface,
+        border = BorderStroke(if (isHolding) 1.5.dp else 1.dp, borderColor),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(74.dp)
+            .scale(buttonScale)
+            .clip(buttonShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {}
+            )
+            .testTag("draw_fal_button")
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            // Smooth RTL Liquid Wave & Ambient Shimmer Canvas
+            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                val p = progress.value.coerceIn(0f, 1f)
+                val w = size.width
+                val h = size.height
+
+                // Base subtle editorial gradient wash so the button feels rich and inviting at rest
+                drawRect(
+                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        colors = listOf(
+                            colors.accentTurquoise.copy(alpha = 0.10f),
+                            colors.accentTurquoise.copy(alpha = 0.22f)
+                        )
+                    )
+                )
+
+                if (p > 0.002f) {
+                    // RTL wave front: starts at right edge (x = w) and sweeps to left edge (x = 0)
+                    val waveFrontX = w * (1f - p)
+                    val waveAmplitude = if (p < 0.96f) 10.dp.toPx() * kotlin.math.sin(p * Math.PI).toFloat() else 0f
+                    val phase = p * 14f
+
+                    val wavePath = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(w, 0f)
+                        lineTo(waveFrontX, 0f)
+                        // Organic curved liquid edge from top to bottom
+                        val steps = 16
+                        for (i in 1..steps) {
+                            val fractionY = i.toFloat() / steps
+                            val y = h * fractionY
+                            val offsetX = kotlin.math.sin((fractionY * 4.5f) + phase) * waveAmplitude
+                            lineTo((waveFrontX + offsetX).coerceIn(0f, w), y)
+                        }
+                        lineTo(w, h)
+                        close()
+                    }
+
+                    // Rich turquoise-to-gold luminous liquid fill
+                    drawPath(
+                        path = wavePath,
+                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            colors = listOf(
+                                colors.accentGold.copy(alpha = 0.42f),
+                                colors.accentTurquoise.copy(alpha = 0.88f),
+                                colors.accentTurquoise
+                            ),
+                            startX = waveFrontX.coerceAtLeast(0f),
+                            endX = w
+                        )
+                    )
+
+                    // Glowing crest line along the wave front
+                    val crestPath = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(waveFrontX, 0f)
+                        val steps = 16
+                        for (i in 1..steps) {
+                            val fractionY = i.toFloat() / steps
+                            val y = h * fractionY
+                            val offsetX = kotlin.math.sin((fractionY * 4.5f) + phase) * waveAmplitude
+                            lineTo((waveFrontX + offsetX).coerceIn(0f, w), y)
+                        }
+                    }
+                    drawPath(
+                        path = crestPath,
+                        color = colors.accentGold.copy(alpha = 0.9f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 2.5.dp.toPx(),
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
+                    )
+                }
+            }
+
+            // Foreground Content Row (Harmonious RTL Editorial Layout)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Right (Start in RTL): Squircle Turquoise/Gold Icon Badge
+                Surface(
+                    shape = RoundedCornerShape(15.dp),
+                    color = if (isHolding) colors.accentGold.copy(alpha = 0.24f) else colors.accentTurquoise,
+                    border = if (isHolding) BorderStroke(1.dp, colors.accentGold.copy(alpha = 0.7f)) else null,
+                    modifier = Modifier.size(46.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (isHolding) colors.accentGold else Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Center: Title & Dynamic Interactive Hint
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = if (isHolding) {
+                            stringResource(R.string.btn_holding_fal)
+                        } else {
+                            stringResource(R.string.btn_draw_fal)
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (progress.value > 0.45f) Color.White else colors.inkPrimary,
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = when {
+                            isHolding -> "نگه دارید تا نوار نورانی کامل شود…"
+                            showBriefTapHint -> "کمی بیشتر نگه دارید تا فال گشوده شود"
+                            else -> stringResource(R.string.btn_draw_fal_hint)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = when {
+                            progress.value > 0.45f -> Color.White.copy(alpha = 0.92f)
+                            showBriefTapHint -> colors.accentGold
+                            else -> colors.accentTurquoise
+                        },
+                        maxLines = 1
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                // Left (End in RTL): Sleek Orbital Progress Ring showing exact completion visually
+                Box(
+                    modifier = Modifier.size(38.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                        val p = progress.value.coerceIn(0f, 1f)
+                        val strokeW = 3.dp.toPx()
+                        val radius = (size.minDimension - strokeW) / 2f
+                        val centerPt = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+
+                        // Background ring track
+                        drawCircle(
+                            color = if (p > 0.85f) {
+                                Color.White.copy(alpha = 0.3f)
+                            } else {
+                                colors.accentTurquoise.copy(alpha = 0.25f)
+                            },
+                            radius = radius,
+                            center = centerPt,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW)
+                        )
+
+                        // Active progress sweep
+                        if (p > 0.005f) {
+                            drawArc(
+                                color = if (p > 0.85f) Color.White else colors.accentGold,
+                                startAngle = -90f,
+                                sweepAngle = 360f * p,
+                                useCenter = false,
+                                topLeft = androidx.compose.ui.geometry.Offset(centerPt.x - radius, centerPt.y - radius),
+                                size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                    width = strokeW,
+                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                )
+                            )
+                        }
+
+                        // Center geometric core dot
+                        drawCircle(
+                            color = when {
+                                p > 0.85f -> Color.White
+                                isHolding -> colors.accentGold
+                                else -> colors.accentTurquoise
+                            },
+                            radius = (3.5.dp + (2.5.dp * p)).toPx(),
+                            center = centerPt
+                        )
+                    }
+                }
+            }
         }
     }
 }
