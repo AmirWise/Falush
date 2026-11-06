@@ -251,44 +251,48 @@ fun FaleHafezTheme(
         ThemeMode.DARK -> true
     }
 
-    val extendedColors = buildExtendedColors(palette = colorPalette, isDark = useDarkTheme)
+    val extendedColors = androidx.compose.runtime.remember(colorPalette, useDarkTheme) {
+        buildExtendedColors(palette = colorPalette, isDark = useDarkTheme)
+    }
 
-    val colorScheme = if (useDarkTheme) {
-        darkColorScheme(
-            primary = extendedColors.accentTurquoise,
-            onPrimary = extendedColors.paperBackground,
-            primaryContainer = extendedColors.accentTurquoiseSoft,
-            onPrimaryContainer = extendedColors.inkPrimary,
-            secondary = extendedColors.accentGold,
-            onSecondary = extendedColors.paperBackground,
-            tertiary = extendedColors.accentTerracotta,
-            background = extendedColors.paperBackground,
-            onBackground = extendedColors.inkPrimary,
-            surface = extendedColors.cardSurface,
-            onSurface = extendedColors.inkPrimary,
-            surfaceVariant = extendedColors.elevatedSurface,
-            onSurfaceVariant = extendedColors.inkSecondary,
-            outline = extendedColors.hairlineBorder,
-            outlineVariant = extendedColors.hairlineBorder
-        )
-    } else {
-        lightColorScheme(
-            primary = extendedColors.accentTurquoise,
-            onPrimary = Color.White,
-            primaryContainer = extendedColors.accentTurquoiseSoft,
-            onPrimaryContainer = extendedColors.inkPrimary,
-            secondary = extendedColors.accentGold,
-            onSecondary = extendedColors.inkPrimary,
-            tertiary = extendedColors.accentTerracotta,
-            background = extendedColors.paperBackground,
-            onBackground = extendedColors.inkPrimary,
-            surface = extendedColors.cardSurface,
-            onSurface = extendedColors.inkPrimary,
-            surfaceVariant = extendedColors.elevatedSurface,
-            onSurfaceVariant = extendedColors.inkSecondary,
-            outline = extendedColors.hairlineBorder,
-            outlineVariant = extendedColors.hairlineBorder
-        )
+    val colorScheme = androidx.compose.runtime.remember(extendedColors, useDarkTheme) {
+        if (useDarkTheme) {
+            darkColorScheme(
+                primary = extendedColors.accentTurquoise,
+                onPrimary = extendedColors.paperBackground,
+                primaryContainer = extendedColors.accentTurquoiseSoft,
+                onPrimaryContainer = extendedColors.inkPrimary,
+                secondary = extendedColors.accentGold,
+                onSecondary = extendedColors.paperBackground,
+                tertiary = extendedColors.accentTerracotta,
+                background = extendedColors.paperBackground,
+                onBackground = extendedColors.inkPrimary,
+                surface = extendedColors.cardSurface,
+                onSurface = extendedColors.inkPrimary,
+                surfaceVariant = extendedColors.elevatedSurface,
+                onSurfaceVariant = extendedColors.inkSecondary,
+                outline = extendedColors.hairlineBorder,
+                outlineVariant = extendedColors.hairlineBorder
+            )
+        } else {
+            lightColorScheme(
+                primary = extendedColors.accentTurquoise,
+                onPrimary = Color.White,
+                primaryContainer = extendedColors.accentTurquoiseSoft,
+                onPrimaryContainer = extendedColors.inkPrimary,
+                secondary = extendedColors.accentGold,
+                onSecondary = extendedColors.inkPrimary,
+                tertiary = extendedColors.accentTerracotta,
+                background = extendedColors.paperBackground,
+                onBackground = extendedColors.inkPrimary,
+                surface = extendedColors.cardSurface,
+                onSurface = extendedColors.inkPrimary,
+                surfaceVariant = extendedColors.elevatedSurface,
+                onSurfaceVariant = extendedColors.inkSecondary,
+                outline = extendedColors.hairlineBorder,
+                outlineVariant = extendedColors.hairlineBorder
+            )
+        }
     }
 
     val view = LocalView.current
@@ -305,7 +309,9 @@ fun FaleHafezTheme(
         }
     }
 
-    val typography = buildEditorialTypography(selectedFont = selectedFont, fontScale = fontScale)
+    val typography = androidx.compose.runtime.remember(selectedFont, fontScale) {
+        buildEditorialTypography(selectedFont = selectedFont, fontScale = fontScale)
+    }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,

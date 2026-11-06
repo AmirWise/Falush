@@ -427,13 +427,12 @@ private fun GhazalEditorialCard(
     val colors = LocalEditorialColors.current
 
     Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(22.dp),
         color = colors.cardSurface,
         border = BorderStroke(1.dp, colors.hairlineBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick)
             .testTag("ghazal_card_${ghazal.id}")
     ) {
         Row(
@@ -443,19 +442,18 @@ private fun GhazalEditorialCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colors.accentTurquoiseSoft,
-                modifier = Modifier.size(48.dp)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(colors.accentTurquoiseSoft, RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = ghazal.numberFa,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.accentTurquoise
-                    )
-                }
+                Text(
+                    text = ghazal.numberFa,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.accentTurquoise
+                )
             }
 
             Spacer(modifier = Modifier.width(14.dp))

@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -31,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -61,6 +64,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val falViewModel: FaleHafezViewModel = viewModel()
             val uiState by falViewModel.uiState.collectAsStateWithLifecycle()
+            val openTypographySheet = remember(falViewModel) { { falViewModel.setTypographySheetOpen(true) } }
+            val dismissTypographySheet = remember(falViewModel) { { falViewModel.setTypographySheetOpen(false) } }
 
             FaleHafezTheme(
                 themeMode = uiState.settings.themeMode,
@@ -78,8 +83,8 @@ class MainActivity : ComponentActivity() {
                     onSearchQueryChange = falViewModel::updateSearchQuery,
                     onToggleBookmark = falViewModel::toggleBookmark,
                     onClearRecentFals = falViewModel::clearRecentFals,
-                    onOpenTypographySheet = { falViewModel.setTypographySheetOpen(true) },
-                    onDismissTypographySheet = { falViewModel.setTypographySheetOpen(false) },
+                    onOpenTypographySheet = openTypographySheet,
+                    onDismissTypographySheet = dismissTypographySheet,
                     onToggleTheme = falViewModel::cycleThemeMode,
                     onSelectThemeMode = falViewModel::setThemeMode,
                     onSelectPalette = falViewModel::setColorPalette,
@@ -115,6 +120,7 @@ fun FaleHafezAppContent(
     onClearToast: () -> Unit
 ) {
     val colors = LocalEditorialColors.current
+    val backToNiyyatTab = remember(onSelectTab) { { onSelectTab(AppTab.NIYYAT) } }
 
     LaunchedEffect(uiState.toastMessage) {
         if (uiState.toastMessage != null) {
@@ -143,56 +149,63 @@ fun FaleHafezAppContent(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (uiState.activeTab) {
-                AppTab.NIYYAT -> {
-                    NiyyatAndFalScreen(
-                        currentFal = uiState.currentFalGhazal,
-                        falDrawSequence = uiState.falDrawSequence,
-                        allGhazals = uiState.allGhazals,
-                        sessionHistoryIds = uiState.sessionHistoryIds,
-                        bookmarkedIds = uiState.settings.bookmarkedIds,
-                        onDrawFal = onDrawFal,
-                        onReturnToNiyyat = onReturnToNiyyat,
-                        onSelectHistoryGhazal = onSelectGhazal,
-                        onNavigateAdjacent = onNavigateAdjacent,
-                        onToggleBookmark = onToggleBookmark,
-                        onShowToast = onShowToast
-                    )
-                }
+            Crossfade(
+                targetState = uiState.activeTab,
+                animationSpec = tween(durationMillis = 140),
+                label = "main_tab_page_transition",
+                modifier = Modifier.fillMaxSize()
+            ) { targetTab ->
+                when (targetTab) {
+                    AppTab.NIYYAT -> {
+                        NiyyatAndFalScreen(
+                            currentFal = uiState.currentFalGhazal,
+                            falDrawSequence = uiState.falDrawSequence,
+                            allGhazals = uiState.allGhazals,
+                            sessionHistoryIds = uiState.sessionHistoryIds,
+                            bookmarkedIds = uiState.settings.bookmarkedIds,
+                            onDrawFal = onDrawFal,
+                            onReturnToNiyyat = onReturnToNiyyat,
+                            onSelectHistoryGhazal = onSelectGhazal,
+                            onNavigateAdjacent = onNavigateAdjacent,
+                            onToggleBookmark = onToggleBookmark,
+                            onShowToast = onShowToast
+                        )
+                    }
 
-                AppTab.DIVAN -> {
-                    DivanBrowserScreen(
-                        allCount = uiState.allGhazals.size,
-                        filteredGhazals = uiState.filteredGhazals,
-                        searchQuery = uiState.searchQuery,
-                        bookmarkedIds = uiState.settings.bookmarkedIds,
-                        onSearchQueryChange = onSearchQueryChange,
-                        onSelectGhazal = onSelectGhazal,
-                        onToggleBookmark = onToggleBookmark,
-                        onBackToNiyyat = { onSelectTab(AppTab.NIYYAT) }
-                    )
-                }
+                    AppTab.DIVAN -> {
+                        DivanBrowserScreen(
+                            allCount = uiState.allGhazals.size,
+                            filteredGhazals = uiState.filteredGhazals,
+                            searchQuery = uiState.searchQuery,
+                            bookmarkedIds = uiState.settings.bookmarkedIds,
+                            onSearchQueryChange = onSearchQueryChange,
+                            onSelectGhazal = onSelectGhazal,
+                            onToggleBookmark = onToggleBookmark,
+                            onBackToNiyyat = { onSelectTab(AppTab.NIYYAT) }
+                        )
+                    }
 
-                AppTab.RECENT_FALS -> {
-                    RecentFalsScreen(
-                        allGhazals = uiState.allGhazals,
-                        recentIds = uiState.sessionHistoryIds,
-                        bookmarkedIds = uiState.settings.bookmarkedIds,
-                        onSelectGhazal = onSelectGhazal,
-                        onToggleBookmark = onToggleBookmark,
-                        onClearRecent = onClearRecentFals,
-                        onBackToNiyyat = { onSelectTab(AppTab.NIYYAT) }
-                    )
-                }
+                    AppTab.RECENT_FALS -> {
+                        RecentFalsScreen(
+                            allGhazals = uiState.allGhazals,
+                            recentIds = uiState.sessionHistoryIds,
+                            bookmarkedIds = uiState.settings.bookmarkedIds,
+                            onSelectGhazal = onSelectGhazal,
+                            onToggleBookmark = onToggleBookmark,
+                            onClearRecent = onClearRecentFals,
+                            onBackToNiyyat = { onSelectTab(AppTab.NIYYAT) }
+                        )
+                    }
 
-                AppTab.BOOKMARKS -> {
-                    BookmarksScreen(
-                        allGhazals = uiState.allGhazals,
-                        bookmarkedIds = uiState.settings.bookmarkedIds,
-                        onSelectGhazal = onSelectGhazal,
-                        onToggleBookmark = onToggleBookmark,
-                        onBackToNiyyat = { onSelectTab(AppTab.NIYYAT) }
-                    )
+                    AppTab.BOOKMARKS -> {
+                        BookmarksScreen(
+                            allGhazals = uiState.allGhazals,
+                            bookmarkedIds = uiState.settings.bookmarkedIds,
+                            onSelectGhazal = onSelectGhazal,
+                            onToggleBookmark = onToggleBookmark,
+                            onBackToNiyyat = { onSelectTab(AppTab.NIYYAT) }
+                        )
+                    }
                 }
             }
 

@@ -1,20 +1,16 @@
 package com.example.util
 
 object PersianNumerals {
-    private val englishDigits = charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9')
-    private val arabicDigits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
-    private val persianDigits = charArrayOf('۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹')
-
     fun toPersian(input: Int): String = toPersian(input.toString())
 
     fun toPersian(input: String): String {
+        if (input.isEmpty()) return input
         val sb = StringBuilder(input.length)
-        for (ch in input) {
-            val enIdx = englishDigits.indexOf(ch)
-            val arIdx = arabicDigits.indexOf(ch)
-            when {
-                enIdx >= 0 -> sb.append(persianDigits[enIdx])
-                arIdx >= 0 -> sb.append(persianDigits[arIdx])
+        for (i in 0 until input.length) {
+            val ch = input[i]
+            when (ch) {
+                in '0'..'9' -> sb.append(('۰'.code + (ch.code - '0'.code)).toChar())
+                in '٠'..'٩' -> sb.append(('۰'.code + (ch.code - '٠'.code)).toChar())
                 else -> sb.append(ch)
             }
         }
@@ -22,13 +18,13 @@ object PersianNumerals {
     }
 
     fun toEnglishDigits(input: String): String {
+        if (input.isEmpty()) return input
         val sb = StringBuilder(input.length)
-        for (ch in input) {
-            val faIdx = persianDigits.indexOf(ch)
-            val arIdx = arabicDigits.indexOf(ch)
-            when {
-                faIdx >= 0 -> sb.append(englishDigits[faIdx])
-                arIdx >= 0 -> sb.append(englishDigits[arIdx])
+        for (i in 0 until input.length) {
+            val ch = input[i]
+            when (ch) {
+                in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
+                in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
                 else -> sb.append(ch)
             }
         }
@@ -36,11 +32,19 @@ object PersianNumerals {
     }
 
     fun normalizeForSearch(text: String): String {
-        return toEnglishDigits(text)
-            .replace('ي', 'ی')
-            .replace('ك', 'ک')
-            .replace("\u200C", " ")
-            .replace("ٔ", "")
-            .trim()
+        if (text.isEmpty()) return ""
+        val sb = StringBuilder(text.length)
+        for (i in 0 until text.length) {
+            when (val ch = text[i]) {
+                in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
+                in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
+                'ي' -> sb.append('ی')
+                'ك' -> sb.append('ک')
+                '\u200C' -> sb.append(' ')
+                'ٔ' -> { /* skip hamza above */ }
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString().trim()
     }
 }

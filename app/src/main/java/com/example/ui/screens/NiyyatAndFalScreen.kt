@@ -111,15 +111,12 @@ fun NiyyatAndFalScreen(
         }
     }
 
-    AnimatedContent(
-        targetState = Pair(currentFal, falDrawSequence),
-        transitionSpec = {
-            fadeIn(animationSpec = tween(220, easing = FastSmoothEasing)) togetherWith
-                fadeOut(animationSpec = tween(150, easing = FastSmoothEasing))
-        },
+    androidx.compose.animation.Crossfade(
+        targetState = currentFal,
+        animationSpec = tween(140, easing = FastSmoothEasing),
         label = "niyyat_fal_transition",
         modifier = modifier.fillMaxSize()
-    ) { (ghazal, _) ->
+    ) { ghazal ->
         if (ghazal == null) {
             NiyyatLandingView(
                 allGhazals = allGhazals,
@@ -163,7 +160,7 @@ private fun NiyyatLandingView(
                 .fillMaxWidth()
                 .widthIn(max = 680.dp)
                 .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Compact Modern Rounded Hero Card (28.dp corners)
@@ -176,24 +173,19 @@ private fun NiyyatLandingView(
                     .padding(bottom = 14.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, colors.hairlineBorder),
+                    Image(
+                        painter = painterResource(id = R.drawable.img_niyyat_medallion_1793977744739),
+                        contentDescription = stringResource(R.string.cd_niyyat_medallion),
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
                             .height(144.dp)
                             .clip(RoundedCornerShape(20.dp))
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_niyyat_medallion_1793977744739),
-                            contentDescription = stringResource(R.string.cd_niyyat_medallion),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    )
 
                     Spacer(modifier = Modifier.height(14.dp))
 
@@ -225,7 +217,9 @@ private fun NiyyatLandingView(
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = colors.elevatedSurface,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
                     ) {
                         Text(
                             text = "«${stringResource(R.string.niyyat_invocation)}»",
@@ -246,9 +240,9 @@ private fun NiyyatLandingView(
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                    // Full-Width Rounded Editorial Hold-to-Draw Button with Liquid Wave Animation
+                    // Full-Width Generously Sized Rounded Editorial Hold-to-Draw Button
                     HoldToDrawFalButton(
                         onDrawComplete = onDrawFal
                     )
@@ -256,7 +250,9 @@ private fun NiyyatLandingView(
             }
 
             // Recent Fals on Home Screen: Strictly limited to maximum 3 items (.take(3))
-            val homeRecentIds = sessionHistoryIds.take(3)
+            val homeRecentIds = androidx.compose.runtime.remember(sessionHistoryIds) {
+                sessionHistoryIds.take(3)
+            }
             if (homeRecentIds.isNotEmpty() && allGhazals.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -280,7 +276,6 @@ private fun NiyyatLandingView(
                                     border = BorderStroke(1.dp, colors.hairlineBorder),
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
-                                        .clip(CircleShape)
                                         .clickable { onSelectHistoryGhazal(ghazal) }
                                         .testTag("history_chip_${ghazal.id}")
                                 ) {
@@ -369,7 +364,7 @@ private fun HoldToDrawFalButton(
             if (stoppedAt > 0f && stoppedAt < 0.99f) {
                 progress.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 280, easing = FastSmoothEasing)
+                    animationSpec = tween(durationMillis = 240, easing = FastSmoothEasing)
                 )
             } else {
                 progress.snapTo(0f)
@@ -378,227 +373,176 @@ private fun HoldToDrawFalButton(
     }
 
     val isHolding = isPressed
-    val buttonScale by androidx.compose.animation.core.animateFloatAsState(
+    val isPastMidpoint by androidx.compose.runtime.remember {
+        androidx.compose.runtime.derivedStateOf { progress.value > 0.45f }
+    }
+    val buttonScaleState = androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (isHolding) 0.98f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
         ),
         label = "hold_btn_scale"
     )
 
-    val buttonShape = RoundedCornerShape(22.dp)
-    val borderColor by animateColorAsState(
-        targetValue = if (isHolding) colors.accentGold.copy(alpha = 0.85f) else colors.accentTurquoise.copy(alpha = 0.55f),
-        animationSpec = tween(220),
-        label = "hold_btn_border"
-    )
-
-    Surface(
-        shape = buttonShape,
-        color = colors.elevatedSurface,
-        border = BorderStroke(if (isHolding) 1.5.dp else 1.dp, borderColor),
+    // Hardware-accelerated zero-clipping, zero-Path, DrawScope-only button
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(74.dp)
-            .scale(buttonScale)
-            .clip(buttonShape)
+            .height(88.dp)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = {}
             )
-            .testTag("draw_fal_button")
+            .testTag("draw_fal_button"),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            // Smooth RTL Liquid Wave & Ambient Shimmer Canvas
-            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                val p = progress.value.coerceIn(0f, 1f)
-                val w = size.width
-                val h = size.height
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            val p = progress.value.coerceIn(0f, 1f)
+            val cornerPx = 24.dp.toPx()
+            val cr = androidx.compose.ui.geometry.CornerRadius(cornerPx, cornerPx)
 
-                // Base subtle editorial gradient wash so the button feels rich and inviting at rest
-                drawRect(
-                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        colors = listOf(
-                            colors.accentTurquoise.copy(alpha = 0.10f),
-                            colors.accentTurquoise.copy(alpha = 0.22f)
-                        )
-                    )
+            // 1. Base card surface + subtle turquoise wash
+            drawRoundRect(
+                color = colors.elevatedSurface,
+                cornerRadius = cr
+            )
+            drawRoundRect(
+                color = colors.accentTurquoise.copy(alpha = 0.14f),
+                cornerRadius = cr
+            )
+
+            // 2. Smooth RTL hardware-accelerated rounded progress fill (zero Path/clip overhead!)
+            if (p > 0.005f) {
+                val fillW = (size.width * p).coerceIn(0f, size.width)
+                drawRoundRect(
+                    color = colors.accentTurquoise.copy(alpha = 0.90f),
+                    topLeft = androidx.compose.ui.geometry.Offset(size.width - fillW, 0f),
+                    size = androidx.compose.ui.geometry.Size(fillW, size.height),
+                    cornerRadius = cr
                 )
-
-                if (p > 0.002f) {
-                    // RTL wave front: starts at right edge (x = w) and sweeps to left edge (x = 0)
-                    val waveFrontX = w * (1f - p)
-                    val waveAmplitude = if (p < 0.96f) 10.dp.toPx() * kotlin.math.sin(p * Math.PI).toFloat() else 0f
-                    val phase = p * 14f
-
-                    val wavePath = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(w, 0f)
-                        lineTo(waveFrontX, 0f)
-                        // Organic curved liquid edge from top to bottom
-                        val steps = 16
-                        for (i in 1..steps) {
-                            val fractionY = i.toFloat() / steps
-                            val y = h * fractionY
-                            val offsetX = kotlin.math.sin((fractionY * 4.5f) + phase) * waveAmplitude
-                            lineTo((waveFrontX + offsetX).coerceIn(0f, w), y)
-                        }
-                        lineTo(w, h)
-                        close()
-                    }
-
-                    // Rich turquoise-to-gold luminous liquid fill
-                    drawPath(
-                        path = wavePath,
-                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                            colors = listOf(
-                                colors.accentGold.copy(alpha = 0.42f),
-                                colors.accentTurquoise.copy(alpha = 0.88f),
-                                colors.accentTurquoise
-                            ),
-                            startX = waveFrontX.coerceAtLeast(0f),
-                            endX = w
-                        )
-                    )
-
-                    // Glowing crest line along the wave front
-                    val crestPath = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(waveFrontX, 0f)
-                        val steps = 16
-                        for (i in 1..steps) {
-                            val fractionY = i.toFloat() / steps
-                            val y = h * fractionY
-                            val offsetX = kotlin.math.sin((fractionY * 4.5f) + phase) * waveAmplitude
-                            lineTo((waveFrontX + offsetX).coerceIn(0f, w), y)
-                        }
-                    }
-                    drawPath(
-                        path = crestPath,
-                        color = colors.accentGold.copy(alpha = 0.9f),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = 2.5.dp.toPx(),
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round
-                        )
-                    )
-                }
             }
 
-            // Foreground Content Row (Harmonious RTL Editorial Layout)
-            Row(
+            // 3. Crisp perimeter border
+            drawRoundRect(
+                color = if (isHolding) colors.accentGold.copy(alpha = 0.88f) else colors.accentTurquoise.copy(alpha = 0.55f),
+                cornerRadius = cr,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (if (isHolding) 1.5.dp else 1.dp).toPx()
+                )
+            )
+        }
+
+        // Foreground Content Row (Harmonious RTL Editorial Layout)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Right (Start in RTL): Squircle Turquoise/Gold Icon Badge
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .size(54.dp)
+                    .background(
+                        color = if (isHolding) colors.accentGold.copy(alpha = 0.24f) else colors.accentTurquoise,
+                        shape = RoundedCornerShape(17.dp)
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                // Right (Start in RTL): Squircle Turquoise/Gold Icon Badge
-                Surface(
-                    shape = RoundedCornerShape(15.dp),
-                    color = if (isHolding) colors.accentGold.copy(alpha = 0.24f) else colors.accentTurquoise,
-                    border = if (isHolding) BorderStroke(1.dp, colors.accentGold.copy(alpha = 0.7f)) else null,
-                    modifier = Modifier.size(46.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = if (isHolding) colors.accentGold else Color.White,
-                            modifier = Modifier.size(22.dp)
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = if (isHolding) colors.accentGold else Color.White,
+                    modifier = Modifier.size(25.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            // Center: Title & Dynamic Interactive Hint
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = if (isHolding) {
+                        stringResource(R.string.btn_holding_fal)
+                    } else {
+                        stringResource(R.string.btn_draw_fal)
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isPastMidpoint) Color.White else colors.inkPrimary,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = when {
+                        isHolding -> "نگه دارید تا نوار نورانی کامل شود…"
+                        showBriefTapHint -> "کمی بیشتر نگه دارید تا فال گشوده شود"
+                        else -> stringResource(R.string.btn_draw_fal_hint)
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = when {
+                        isPastMidpoint -> Color.White.copy(alpha = 0.92f)
+                        showBriefTapHint -> colors.accentGold
+                        else -> colors.accentTurquoise
+                    },
+                    maxLines = 1
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // Left (End in RTL): Sleek Orbital Progress Ring showing exact completion visually
+            Box(
+                modifier = Modifier.size(42.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                    val p = progress.value.coerceIn(0f, 1f)
+                    val strokeW = 3.2.dp.toPx()
+                    val radius = (size.minDimension - strokeW) / 2f
+                    val centerPt = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+
+                    drawCircle(
+                        color = if (p > 0.85f) {
+                            Color.White.copy(alpha = 0.3f)
+                        } else {
+                            colors.accentTurquoise.copy(alpha = 0.25f)
+                        },
+                        radius = radius,
+                        center = centerPt,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW)
+                    )
+
+                    if (p > 0.005f) {
+                        drawArc(
+                            color = if (p > 0.85f) Color.White else colors.accentGold,
+                            startAngle = -90f,
+                            sweepAngle = 360f * p,
+                            useCenter = false,
+                            topLeft = androidx.compose.ui.geometry.Offset(centerPt.x - radius, centerPt.y - radius),
+                            size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = strokeW,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                // Center: Title & Dynamic Interactive Hint
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = if (isHolding) {
-                            stringResource(R.string.btn_holding_fal)
-                        } else {
-                            stringResource(R.string.btn_draw_fal)
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (progress.value > 0.45f) Color.White else colors.inkPrimary,
-                        maxLines = 1
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = when {
-                            isHolding -> "نگه دارید تا نوار نورانی کامل شود…"
-                            showBriefTapHint -> "کمی بیشتر نگه دارید تا فال گشوده شود"
-                            else -> stringResource(R.string.btn_draw_fal_hint)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
+                    drawCircle(
                         color = when {
-                            progress.value > 0.45f -> Color.White.copy(alpha = 0.92f)
-                            showBriefTapHint -> colors.accentGold
+                            p > 0.85f -> Color.White
+                            isHolding -> colors.accentGold
                             else -> colors.accentTurquoise
                         },
-                        maxLines = 1
+                        radius = (4.dp + (2.5.dp * p)).toPx(),
+                        center = centerPt
                     )
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                // Left (End in RTL): Sleek Orbital Progress Ring showing exact completion visually
-                Box(
-                    modifier = Modifier.size(38.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                        val p = progress.value.coerceIn(0f, 1f)
-                        val strokeW = 3.dp.toPx()
-                        val radius = (size.minDimension - strokeW) / 2f
-                        val centerPt = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-
-                        // Background ring track
-                        drawCircle(
-                            color = if (p > 0.85f) {
-                                Color.White.copy(alpha = 0.3f)
-                            } else {
-                                colors.accentTurquoise.copy(alpha = 0.25f)
-                            },
-                            radius = radius,
-                            center = centerPt,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW)
-                        )
-
-                        // Active progress sweep
-                        if (p > 0.005f) {
-                            drawArc(
-                                color = if (p > 0.85f) Color.White else colors.accentGold,
-                                startAngle = -90f,
-                                sweepAngle = 360f * p,
-                                useCenter = false,
-                                topLeft = androidx.compose.ui.geometry.Offset(centerPt.x - radius, centerPt.y - radius),
-                                size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                    width = strokeW,
-                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
-                                )
-                            )
-                        }
-
-                        // Center geometric core dot
-                        drawCircle(
-                            color = when {
-                                p > 0.85f -> Color.White
-                                isHolding -> colors.accentGold
-                                else -> colors.accentTurquoise
-                            },
-                            radius = (3.5.dp + (2.5.dp * p)).toPx(),
-                            center = centerPt
-                        )
-                    }
                 }
             }
         }
@@ -879,157 +823,152 @@ private fun FalReadingEditorialView(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. Main Content Area (Responsive Side-by-Side on Wide Screens, Compact Unified Sheet on Mobile)
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val containerMaxWidth = maxWidth
-                val isDualColumn = containerMaxWidth >= 700.dp && viewMode == FalContentViewMode.COMBINED
-                val isWideCouplets = containerMaxWidth >= 520.dp
+            // 2. Main Content Area (Zero SubcomposeLayout overhead)
+            val containerMaxWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+            val isDualColumn = containerMaxWidth >= 700.dp && viewMode == FalContentViewMode.COMBINED
+            val isWideCouplets = containerMaxWidth >= 520.dp
 
-                if (isDualColumn) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        // Right Column (RTL): Tafsir Highlight + Full Fal Actions immediately visible
-                        Column(
-                            modifier = Modifier.weight(0.95f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CompactTafsirCard(
-                                ghazal = ghazal,
-                                onCopyTafsir = {
-                                    CopyShareHelper.copyToClipboard(
-                                        context = context,
-                                        label = "تفسیر ${ghazal.title}",
-                                        text = ghazal.formatTafsirOnly()
-                                    )
-                                    onShowToast(toastTafsirCopied)
-                                },
-                                onShareTafsir = {
-                                    val shared = CopyShareHelper.shareOrFallbackCopy(
-                                        context = context,
-                                        subject = "تفسیر ${ghazal.title}",
-                                        text = ghazal.formatTafsirOnly()
-                                    )
-                                    if (!shared) onShowToast(toastTafsirCopied)
-                                }
-                            )
-                        }
-
-                        // Left Column (RTL): Compact Poem Sheet
-                        Box(modifier = Modifier.weight(1.05f)) {
-                            CompactPoemCard(
-                                ghazal = ghazal,
-                                isWideCouplets = true,
-                                onCopyPoem = {
-                                    CopyShareHelper.copyToClipboard(
-                                        context = context,
-                                        label = ghazal.title,
-                                        text = ghazal.formatPoemOnly()
-                                    )
-                                    onShowToast(toastPoemCopied)
-                                },
-                                onSharePoem = {
-                                    val shared = CopyShareHelper.shareOrFallbackCopy(
-                                        context = context,
-                                        subject = ghazal.title,
-                                        text = ghazal.formatPoemOnly()
-                                    )
-                                    if (!shared) onShowToast(toastPoemCopied)
-                                }
-                            )
-                        }
-                    }
-                } else {
+            if (isDualColumn) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.weight(0.95f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (viewMode == FalContentViewMode.TAFSIR_ONLY) {
-                            CompactTafsirCard(
-                                ghazal = ghazal,
-                                onCopyTafsir = {
-                                    CopyShareHelper.copyToClipboard(
-                                        context = context,
-                                        label = "تفسیر ${ghazal.title}",
-                                        text = ghazal.formatTafsirOnly()
-                                    )
-                                    onShowToast(toastTafsirCopied)
-                                },
-                                onShareTafsir = {
-                                    val shared = CopyShareHelper.shareOrFallbackCopy(
-                                        context = context,
-                                        subject = "تفسیر ${ghazal.title}",
-                                        text = ghazal.formatTafsirOnly()
-                                    )
-                                    if (!shared) onShowToast(toastTafsirCopied)
-                                }
-                            )
-                        } else if (viewMode == FalContentViewMode.POEM_ONLY) {
-                            CompactPoemCard(
-                                ghazal = ghazal,
-                                isWideCouplets = isWideCouplets,
-                                onCopyPoem = {
-                                    CopyShareHelper.copyToClipboard(
-                                        context = context,
-                                        label = ghazal.title,
-                                        text = ghazal.formatPoemOnly()
-                                    )
-                                    onShowToast(toastPoemCopied)
-                                },
-                                onSharePoem = {
-                                    val shared = CopyShareHelper.shareOrFallbackCopy(
-                                        context = context,
-                                        subject = ghazal.title,
-                                        text = ghazal.formatPoemOnly()
-                                    )
-                                    if (!shared) onShowToast(toastPoemCopied)
-                                }
-                            )
-                        } else {
-                            // COMBINED: Ultra-space-efficient Tafsir + Poem layout
-                            CompactTafsirCard(
-                                ghazal = ghazal,
-                                onCopyTafsir = {
-                                    CopyShareHelper.copyToClipboard(
-                                        context = context,
-                                        label = "تفسیر ${ghazal.title}",
-                                        text = ghazal.formatTafsirOnly()
-                                    )
-                                    onShowToast(toastTafsirCopied)
-                                },
-                                onShareTafsir = {
-                                    val shared = CopyShareHelper.shareOrFallbackCopy(
-                                        context = context,
-                                        subject = "تفسیر ${ghazal.title}",
-                                        text = ghazal.formatTafsirOnly()
-                                    )
-                                    if (!shared) onShowToast(toastTafsirCopied)
-                                }
-                            )
+                        CompactTafsirCard(
+                            ghazal = ghazal,
+                            onCopyTafsir = {
+                                CopyShareHelper.copyToClipboard(
+                                    context = context,
+                                    label = "تفسیر ${ghazal.title}",
+                                    text = ghazal.formatTafsirOnly()
+                                )
+                                onShowToast(toastTafsirCopied)
+                            },
+                            onShareTafsir = {
+                                val shared = CopyShareHelper.shareOrFallbackCopy(
+                                    context = context,
+                                    subject = "تفسیر ${ghazal.title}",
+                                    text = ghazal.formatTafsirOnly()
+                                )
+                                if (!shared) onShowToast(toastTafsirCopied)
+                            }
+                        )
+                    }
 
-                            CompactPoemCard(
-                                ghazal = ghazal,
-                                isWideCouplets = isWideCouplets,
-                                onCopyPoem = {
-                                    CopyShareHelper.copyToClipboard(
-                                        context = context,
-                                        label = ghazal.title,
-                                        text = ghazal.formatPoemOnly()
-                                    )
-                                    onShowToast(toastPoemCopied)
-                                },
-                                onSharePoem = {
-                                    val shared = CopyShareHelper.shareOrFallbackCopy(
-                                        context = context,
-                                        subject = ghazal.title,
-                                        text = ghazal.formatPoemOnly()
-                                    )
-                                    if (!shared) onShowToast(toastPoemCopied)
-                                }
-                            )
-                        }
+                    Box(modifier = Modifier.weight(1.05f)) {
+                        CompactPoemCard(
+                            ghazal = ghazal,
+                            isWideCouplets = true,
+                            onCopyPoem = {
+                                CopyShareHelper.copyToClipboard(
+                                    context = context,
+                                    label = ghazal.title,
+                                    text = ghazal.formatPoemOnly()
+                                )
+                                onShowToast(toastPoemCopied)
+                            },
+                            onSharePoem = {
+                                val shared = CopyShareHelper.shareOrFallbackCopy(
+                                    context = context,
+                                    subject = ghazal.title,
+                                    text = ghazal.formatPoemOnly()
+                                )
+                                if (!shared) onShowToast(toastPoemCopied)
+                            }
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (viewMode == FalContentViewMode.TAFSIR_ONLY) {
+                        CompactTafsirCard(
+                            ghazal = ghazal,
+                            onCopyTafsir = {
+                                CopyShareHelper.copyToClipboard(
+                                    context = context,
+                                    label = "تفسیر ${ghazal.title}",
+                                    text = ghazal.formatTafsirOnly()
+                                )
+                                onShowToast(toastTafsirCopied)
+                            },
+                            onShareTafsir = {
+                                val shared = CopyShareHelper.shareOrFallbackCopy(
+                                    context = context,
+                                    subject = "تفسیر ${ghazal.title}",
+                                    text = ghazal.formatTafsirOnly()
+                                )
+                                if (!shared) onShowToast(toastTafsirCopied)
+                            }
+                        )
+                    } else if (viewMode == FalContentViewMode.POEM_ONLY) {
+                        CompactPoemCard(
+                            ghazal = ghazal,
+                            isWideCouplets = isWideCouplets,
+                            onCopyPoem = {
+                                CopyShareHelper.copyToClipboard(
+                                    context = context,
+                                    label = ghazal.title,
+                                    text = ghazal.formatPoemOnly()
+                                )
+                                onShowToast(toastPoemCopied)
+                            },
+                            onSharePoem = {
+                                val shared = CopyShareHelper.shareOrFallbackCopy(
+                                    context = context,
+                                    subject = ghazal.title,
+                                    text = ghazal.formatPoemOnly()
+                                )
+                                if (!shared) onShowToast(toastPoemCopied)
+                            }
+                        )
+                    } else {
+                        CompactTafsirCard(
+                            ghazal = ghazal,
+                            onCopyTafsir = {
+                                CopyShareHelper.copyToClipboard(
+                                    context = context,
+                                    label = "تفسیر ${ghazal.title}",
+                                    text = ghazal.formatTafsirOnly()
+                                )
+                                onShowToast(toastTafsirCopied)
+                            },
+                            onShareTafsir = {
+                                val shared = CopyShareHelper.shareOrFallbackCopy(
+                                    context = context,
+                                    subject = "تفسیر ${ghazal.title}",
+                                    text = ghazal.formatTafsirOnly()
+                                )
+                                if (!shared) onShowToast(toastTafsirCopied)
+                            }
+                        )
+
+                        CompactPoemCard(
+                            ghazal = ghazal,
+                            isWideCouplets = isWideCouplets,
+                            onCopyPoem = {
+                                CopyShareHelper.copyToClipboard(
+                                    context = context,
+                                    label = ghazal.title,
+                                    text = ghazal.formatPoemOnly()
+                                )
+                                onShowToast(toastPoemCopied)
+                            },
+                            onSharePoem = {
+                                val shared = CopyShareHelper.shareOrFallbackCopy(
+                                    context = context,
+                                    subject = ghazal.title,
+                                    text = ghazal.formatPoemOnly()
+                                )
+                                if (!shared) onShowToast(toastPoemCopied)
+                            }
+                        )
                     }
                 }
             }
@@ -1161,19 +1100,18 @@ private fun CompactTafsirCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = colors.accentTurquoiseSoft,
-                        modifier = Modifier.size(30.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .background(colors.accentTurquoiseSoft, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = colors.accentTurquoise,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = colors.accentTurquoise,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                     Text(
                         text = stringResource(R.string.section_tafsir_title),
@@ -1202,16 +1140,16 @@ private fun CompactTafsirCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colors.elevatedSurface,
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.elevatedSurface, RoundedCornerShape(16.dp))
             ) {
                 Text(
                     text = ghazal.tafsir,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.inkPrimary,
-                    textAlign = TextAlign.Justify,
+                    textAlign = TextAlign.Start,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 12.dp)

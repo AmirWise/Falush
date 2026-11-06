@@ -91,12 +91,10 @@ enum class PersianFontOption(
 }
 
 private fun createAllWeightsFontFamily(resId: Int): FontFamily = FontFamily(
-    Font(resId, FontWeight.Light),
     Font(resId, FontWeight.Normal),
     Font(resId, FontWeight.Medium),
     Font(resId, FontWeight.SemiBold),
-    Font(resId, FontWeight.Bold),
-    Font(resId, FontWeight.ExtraBold)
+    Font(resId, FontWeight.Bold)
 )
 
 val VazirmatnFontFamily = createAllWeightsFontFamily(R.font.vazirmatn)

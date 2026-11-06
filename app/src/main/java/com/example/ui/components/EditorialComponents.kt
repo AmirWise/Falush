@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,11 +63,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -239,6 +244,14 @@ fun FloatingBottomDock(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalEditorialColors.current
+    val animatedTabIndexState = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = activeTab.ordinal.toFloat(),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "dock_sliding_pill_index"
+    )
 
     Box(
         modifier = modifier
@@ -251,21 +264,34 @@ fun FloatingBottomDock(
             shape = RoundedCornerShape(28.dp),
             color = colors.dockSurface,
             border = BorderStroke(1.dp, colors.hairlineBorder),
+            shadowElevation = if (colors.isDark) 8.dp else 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
-                .shadow(
-                    elevation = if (colors.isDark) 16.dp else 10.dp,
-                    shape = RoundedCornerShape(28.dp),
-                    ambientColor = colors.accentTurquoise.copy(alpha = 0.16f),
-                    spotColor = colors.accentTurquoise.copy(alpha = 0.22f)
-                )
                 .testTag("floating_bottom_dock")
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .drawBehind {
+                        val gapPx = 4.dp.toPx()
+                        val pillWidth = ((size.width - gapPx * 3f) / 4f).coerceAtLeast(0f)
+                        val idx = animatedTabIndexState.value
+                        val visualIndex = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) {
+                            3f - idx
+                        } else {
+                            idx
+                        }
+                        val pillX = visualIndex * (pillWidth + gapPx)
+                        val cornerPx = 22.dp.toPx()
+                        drawRoundRect(
+                            color = colors.accentTurquoise,
+                            topLeft = Offset(pillX, 0f),
+                            size = androidx.compose.ui.geometry.Size(pillWidth, size.height),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerPx, cornerPx)
+                        )
+                    },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -324,22 +350,24 @@ private fun DockTabPill(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalEditorialColors.current
-    val pillBg by animateColorAsState(
-        targetValue = if (selected) colors.accentTurquoise else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "dock_pill_bg"
-    )
     val contentTint by animateColorAsState(
         targetValue = if (selected) Color.White else colors.inkSecondary,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = androidx.compose.animation.core.tween(160),
         label = "dock_pill_tint"
+    )
+    val iconScaleState = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selected) 1.12f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "dock_icon_scale"
     )
 
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(22.dp))
-            .background(pillBg)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp)
             .testTag(testTag),
@@ -353,7 +381,13 @@ private fun DockTabPill(
                 imageVector = if (selected) selectedIcon else unselectedIcon,
                 contentDescription = label,
                 tint = contentTint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        val s = iconScaleState.value
+                        scaleX = s
+                        scaleY = s
+                    }
             )
             Spacer(modifier = Modifier.height(3.dp))
             Text(
@@ -441,7 +475,6 @@ fun TypographyAndThemeSheet(
 ) {
     val colors = LocalEditorialColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scrollState = rememberScrollState()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -450,357 +483,362 @@ fun TypographyAndThemeSheet(
         containerColor = colors.paperBackground,
         contentColor = colors.inkPrimary
     ) {
-        Column(
+        androidx.compose.foundation.lazy.LazyColumn(
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 600.dp)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 24.dp, vertical = 10.dp)
                 .testTag("typography_sheet")
         ) {
-            Text(
-                text = "تنظیمات ظاهر، پالت رنگی و قلم",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = colors.inkPrimary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "هر قلم با پیش‌نمایش زنده نمایش داده شده تا پیش از انتخاب، شکل واقعی آن را ببینید.",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.inkSecondary
-            )
+            item(key = "header_controls") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "تنظیمات ظاهر، پالت رنگی و قلم",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.inkPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "هر قلم با پیش‌نمایش زنده نمایش داده شده تا پیش از انتخاب، شکل واقعی آن را ببینید.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.inkSecondary
+                    )
 
-            Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
 
-            // 1. Color Palette Selector (۵ پالت رنگی مدرن)
-            Text(
-                text = "پالت رنگی برنامه",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = colors.inkPrimary
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+                    // 1. Color Palette Selector (۵ پالت رنگی مدرن)
+                    Text(
+                        text = "پالت رنگی برنامه",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.inkPrimary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
 
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(vertical = 4.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(ColorPaletteTheme.entries, key = { it.id }) { palette ->
-                    val isSelected = palette == selectedPalette
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) colors.accentTurquoiseSoft else colors.cardSurface,
-                        border = BorderStroke(
-                            width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) colors.accentTurquoise else colors.hairlineBorder
-                        ),
-                        modifier = Modifier
-                            .width(152.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable { onSelectPalette(palette) }
-                            .testTag("palette_option_${palette.id}")
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        items(ColorPaletteTheme.entries, key = { it.id }) { palette ->
+                            val isSelected = palette == selectedPalette
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (isSelected) colors.accentTurquoiseSoft else colors.cardSurface,
+                                border = BorderStroke(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) colors.accentTurquoise else colors.hairlineBorder
+                                ),
+                                modifier = Modifier
+                                    .width(152.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable { onSelectPalette(palette) }
+                                    .testTag("palette_option_${palette.id}")
                             ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(26.dp)
-                                            .clip(CircleShape)
-                                            .background(palette.previewPrimaryLight)
-                                            .border(1.5.dp, Color.White, CircleShape)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(26.dp)
-                                            .clip(CircleShape)
-                                            .background(palette.previewSecondaryLight)
-                                            .border(1.5.dp, Color.White, CircleShape)
-                                    )
-                                }
-
-                                if (isSelected) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = colors.accentTurquoise,
-                                        modifier = Modifier.size(22.dp)
+                                Column(
+                                    modifier = Modifier.padding(14.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Check,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(14.dp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(palette.previewPrimaryLight)
+                                                    .border(1.5.dp, Color.White, CircleShape)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(palette.previewSecondaryLight)
+                                                    .border(1.5.dp, Color.White, CircleShape)
                                             )
                                         }
+
+                                        if (isSelected) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = colors.accentTurquoise,
+                                                modifier = Modifier.size(22.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Check,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = palette.titleFa,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.inkPrimary,
+                                        maxLines = 1
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = palette.subtitleFa,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.inkSecondary,
+                                        maxLines = 2
+                                    )
                                 }
                             }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = palette.titleFa,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.inkPrimary,
-                                maxLines = 1
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = palette.subtitleFa,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.inkSecondary,
-                                maxLines = 2
-                            )
                         }
                     }
-                }
-            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
-            // 2. Light / Dark / System Mode Selector
-            Text(
-                text = "حالت روشنایی",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = colors.inkPrimary
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = colors.cardSurface,
-                border = BorderStroke(1.dp, colors.hairlineBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ThemeMode.entries.forEach { mode ->
-                        val isSelected = mode == themeMode
-                        Surface(
-                            shape = RoundedCornerShape(15.dp),
-                            color = if (isSelected) colors.accentTurquoise else Color.Transparent,
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(15.dp))
-                                .clickable { onSelectThemeMode(mode) }
-                                .testTag("theme_mode_${mode.id}")
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = mode.labelFa,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else colors.inkPrimary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // 3. Font Scale Slider
-            val percentageFa = PersianNumerals.toPersian(((fontScale * 100).roundToInt()))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.font_scale_label),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.inkPrimary
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = colors.accentTurquoiseSoft
-                ) {
+                    // 2. Light / Dark / System Mode Selector
                     Text(
-                        text = "$percentageFa٪",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "حالت روشنایی",
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = colors.accentTurquoise,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        color = colors.inkPrimary
                     )
-                }
-            }
-            Slider(
-                value = fontScale,
-                onValueChange = onChangeFontScale,
-                valueRange = 0.85f..1.35f,
-                steps = 4,
-                colors = SliderDefaults.colors(
-                    thumbColor = colors.accentTurquoise,
-                    activeTrackColor = colors.accentTurquoise,
-                    inactiveTrackColor = colors.hairlineBorder
-                ),
-                modifier = Modifier.testTag("font_scale_slider")
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.hairlineBorder)
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 4. Local Persian Fonts Selector with Live Font Preview on Title, Subtitle & Sample Verse
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "انتخاب قلم اشعار و متون",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.inkPrimary
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = colors.accentTurquoiseSoft
-                ) {
-                    Text(
-                        text = "پیش‌نمایش زندهٔ قلم",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.accentTurquoise,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PersianFontOption.entries.forEach { fontOption ->
-                    val selected = fontOption == selectedFont
-                    val optionFontFamily = fontOption.toFontFamily()
-                    val previewLineHeight = (24 * fontOption.lineHeightMultiplier).sp
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = if (selected) colors.accentTurquoiseSoft else colors.cardSurface,
-                        border = BorderStroke(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) colors.accentTurquoise else colors.hairlineBorder
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable { onSelectFont(fontOption) }
-                            .testTag("font_option_${fontOption.id}")
+                        color = colors.cardSurface,
+                        border = BorderStroke(1.dp, colors.hairlineBorder),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                // Font Name rendered in its OWN font family
-                                Text(
-                                    text = fontOption.titleFa,
-                                    style = androidx.compose.ui.text.TextStyle(
-                                        fontFamily = optionFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 18.sp,
-                                        lineHeight = (28 * fontOption.lineHeightMultiplier).sp,
-                                        color = colors.inkPrimary
-                                    )
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                // Live Poetic Sample Couplet rendered in its OWN font family (no extra description line)
+                            ThemeMode.entries.forEach { mode ->
+                                val isSelected = mode == themeMode
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) colors.cardSurface.copy(alpha = 0.7f) else colors.elevatedSurface,
-                                    modifier = Modifier.fillMaxWidth()
+                                    shape = RoundedCornerShape(15.dp),
+                                    color = if (isSelected) colors.accentTurquoise else Color.Transparent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .clickable { onSelectThemeMode(mode) }
+                                        .testTag("theme_mode_${mode.id}")
                                 ) {
-                                    Text(
-                                        text = "«دل می‌رود ز دستم صاحب‌دلان خدا را»",
-                                        style = androidx.compose.ui.text.TextStyle(
-                                            fontFamily = optionFontFamily,
-                                            fontWeight = FontWeight.Normal,
-                                            fontSize = 15.sp,
-                                            lineHeight = (26 * fontOption.lineHeightMultiplier).sp,
-                                            color = colors.accentTurquoise
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = mode.labelFa,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) Color.White else colors.inkPrimary
+                                        )
+                                    }
                                 }
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            RadioButton(
-                                selected = selected,
-                                onClick = { onSelectFont(fontOption) },
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = colors.accentTurquoise,
-                                    unselectedColor = colors.inkSecondary
-                                )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // 3. Font Scale Slider
+                    val percentageFa = PersianNumerals.toPersian(((fontScale * 100).roundToInt()))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.font_scale_label),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.inkPrimary
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.accentTurquoiseSoft
+                        ) {
+                            Text(
+                                text = "$percentageFa٪",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.accentTurquoise,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Slider(
+                        value = fontScale,
+                        onValueChange = onChangeFontScale,
+                        valueRange = 0.85f..1.35f,
+                        steps = 4,
+                        colors = SliderDefaults.colors(
+                            thumbColor = colors.accentTurquoise,
+                            activeTrackColor = colors.accentTurquoise,
+                            inactiveTrackColor = colors.hairlineBorder
+                        ),
+                        modifier = Modifier.testTag("font_scale_slider")
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(thickness = 1.dp, color = colors.hairlineBorder)
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 4. Local Persian Fonts Selector Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "انتخاب قلم اشعار و متون",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.inkPrimary
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.accentTurquoiseSoft
+                        ) {
+                            Text(
+                                text = "پیش‌نمایش زندهٔ قلم",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.accentTurquoise,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.hairlineBorder)
-            Spacer(modifier = Modifier.height(14.dp))
+            items(
+                items = PersianFontOption.entries,
+                key = { it.id },
+                contentType = { "font_preview_card" }
+            ) { fontOption ->
+                val selected = fontOption == selectedFont
+                val optionFontFamily = fontOption.toFontFamily()
 
-            // Ownership & Studio Credit Section (وایز استودیو | Wise Studio)
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = colors.cardSurface,
-                border = BorderStroke(1.dp, colors.hairlineBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("wise_studio_credit_card")
-            ) {
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (selected) colors.accentTurquoiseSoft else colors.cardSurface,
+                    border = BorderStroke(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) colors.accentTurquoise else colors.hairlineBorder
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onSelectFont(fontOption) }
+                        .testTag("font_option_${fontOption.id}")
                 ) {
-                    Text(
-                        text = "طراحی، توسعه و مالکیت اثر",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.inkSecondary
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.accentTurquoiseSoft
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = stringResource(R.string.wise_studio_credit),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.accentTurquoise,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = fontOption.titleFa,
+                                style = androidx.compose.ui.text.TextStyle(
+                                    fontFamily = optionFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    lineHeight = (28 * fontOption.lineHeightMultiplier).sp,
+                                    color = colors.inkPrimary
+                                )
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) colors.cardSurface.copy(alpha = 0.7f) else colors.elevatedSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "«دل می‌رود ز دستم صاحب‌دلان خدا را»",
+                                    style = androidx.compose.ui.text.TextStyle(
+                                        fontFamily = optionFontFamily,
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = 15.sp,
+                                        lineHeight = (26 * fontOption.lineHeightMultiplier).sp,
+                                        color = colors.accentTurquoise
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        RadioButton(
+                            selected = selected,
+                            onClick = { onSelectFont(fontOption) },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = colors.accentTurquoise,
+                                unselectedColor = colors.inkSecondary
+                            )
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            item(key = "footer_credit") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(thickness = 1.dp, color = colors.hairlineBorder)
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.cardSurface,
+                        border = BorderStroke(1.dp, colors.hairlineBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("wise_studio_credit_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "طراحی، توسعه و مالکیت اثر",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.inkSecondary
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.accentTurquoiseSoft
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.wise_studio_credit),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.accentTurquoise,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(32.dp))
+                }
+            }
         }
     }
 }
