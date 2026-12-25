@@ -2,17 +2,18 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,13 +34,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.model.Ghazal
 import com.example.ui.components.EditorialTopBar
 import com.example.ui.components.FloatingBottomDock
 import com.example.ui.components.TypographyAndThemeSheet
@@ -55,55 +60,218 @@ import com.example.ui.theme.ThemeMode
 import com.example.viewmodel.AppTab
 import com.example.viewmodel.FaleHafezUiState
 import com.example.viewmodel.FaleHafezViewModel
+import com.example.viewmodel.ToastEvent
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    private val falViewModel: FaleHafezViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            val falViewModel: FaleHafezViewModel = viewModel()
-            val uiState by falViewModel.uiState.collectAsStateWithLifecycle()
-            val openTypographySheet = remember(falViewModel) { { falViewModel.setTypographySheetOpen(true) } }
-            val dismissTypographySheet = remember(falViewModel) { { falViewModel.setTypographySheetOpen(false) } }
 
-            FaleHafezTheme(
-                themeMode = uiState.settings.themeMode,
-                colorPalette = uiState.settings.colorPalette,
-                selectedFont = uiState.settings.selectedFont,
-                fontScale = uiState.settings.fontScale
-            ) {
-                FaleHafezAppContent(
-                    uiState = uiState,
-                    onDrawFal = falViewModel::drawNewFal,
-                    onReturnToNiyyat = falViewModel::returnToNiyyatLanding,
-                    onSelectGhazal = falViewModel::openSpecificGhazal,
-                    onNavigateAdjacent = falViewModel::navigateAdjacentGhazal,
-                    onSelectTab = falViewModel::selectTab,
-                    onSearchQueryChange = falViewModel::updateSearchQuery,
-                    onToggleBookmark = falViewModel::toggleBookmark,
-                    onClearRecentFals = falViewModel::clearRecentFals,
+        setContent {
+            FaleHafezAppRoot(viewModel = falViewModel)
+        }
+    }
+}
+
+@Composable
+fun FaleHafezAppRoot(viewModel: FaleHafezViewModel) {
+    val themeState by viewModel.themeState.collectAsStateWithLifecycle()
+    val chromeState by viewModel.chromeState.collectAsStateWithLifecycle()
+    val niyyatReady by viewModel.niyyatState.collectAsStateWithLifecycle()
+    val isSystemDark = isSystemInDarkTheme()
+
+    ReportDrawnWhen { !niyyatReady.isLoading }
+
+    val openTypographySheet = remember(viewModel) { { viewModel.setTypographySheetOpen(true) } }
+    val dismissTypographySheet = remember(viewModel) { { viewModel.setTypographySheetOpen(false) } }
+    val toggleTheme = remember(viewModel, isSystemDark) {
+        { viewModel.cycleThemeMode(isSystemDark) }
+    }
+    val backToNiyyatTab = remember(viewModel) { { viewModel.selectTab(AppTab.NIYYAT) } }
+
+    FaleHafezTheme(
+        themeMode = themeState.themeMode,
+        colorPalette = themeState.colorPalette,
+        selectedFont = themeState.selectedFont,
+        fontScale = themeState.fontScale
+    ) {
+        val colors = LocalEditorialColors.current
+
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.paperBackground),
+            containerColor = colors.paperBackground,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            topBar = {
+                EditorialTopBar(
                     onOpenTypographySheet = openTypographySheet,
-                    onDismissTypographySheet = dismissTypographySheet,
-                    onToggleTheme = falViewModel::cycleThemeMode,
-                    onSelectThemeMode = falViewModel::setThemeMode,
-                    onSelectPalette = falViewModel::setColorPalette,
-                    onSelectFont = falViewModel::setSelectedFont,
-                    onChangeFontScale = falViewModel::setFontScale,
-                    onShowToast = falViewModel::showToast,
-                    onClearToast = falViewModel::clearToast
+                    onToggleTheme = toggleTheme
+                )
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                RetainedTabHost(
+                    activeTab = chromeState.activeTab,
+                    modifier = Modifier.fillMaxSize()
+                ) { tab, isActive ->
+                    when (tab) {
+                        AppTab.NIYYAT -> {
+                            val niyyat by viewModel.niyyatState.collectAsStateWithLifecycle()
+                            NiyyatAndFalScreen(
+                                currentFal = niyyat.currentFal,
+                                falDrawSequence = niyyat.falDrawSequence,
+                                recentSummaries = niyyat.recentSummaries,
+                                bookmarkedIds = niyyat.bookmarkedIds,
+                                isActiveTab = isActive,
+                                onDrawFal = viewModel::drawNewFal,
+                                onReturnToNiyyat = viewModel::returnToNiyyatLanding,
+                                onBackFromReader = viewModel::returnFromReaderBack,
+                                onSelectHistoryGhazalId = viewModel::openGhazalById,
+                                onNavigateAdjacent = viewModel::navigateAdjacentGhazal,
+                                onToggleBookmark = viewModel::toggleBookmark,
+                                onShowToast = viewModel::showToast
+                            )
+                        }
+
+                        AppTab.DIVAN -> {
+                            val divan by viewModel.divanState.collectAsStateWithLifecycle()
+                            val immediateSearchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+                            DivanBrowserScreen(
+                                isLoading = divan.isLoading,
+                                hasError = divan.hasError,
+                                allCount = divan.totalCount,
+                                filteredSummaries = divan.filteredSummaries,
+                                searchQuery = immediateSearchQuery,
+                                appliedQuery = divan.appliedQuery,
+                                bookmarkedIds = divan.bookmarkedIds,
+                                isActiveTab = isActive,
+                                onSearchQueryChange = viewModel::updateSearchQuery,
+                                onSelectGhazalId = viewModel::openGhazalById,
+                                onToggleBookmark = viewModel::toggleBookmark,
+                                onRetryLoad = viewModel::retryLoad,
+                                onBackToNiyyat = backToNiyyatTab
+                            )
+                        }
+
+                        AppTab.RECENT_FALS -> {
+                            val recent by viewModel.recentState.collectAsStateWithLifecycle()
+                            RecentFalsScreen(
+                                isLoading = recent.isLoading,
+                                recentSummaries = recent.recentSummaries,
+                                bookmarkedIds = recent.bookmarkedIds,
+                                isActiveTab = isActive,
+                                onSelectGhazalId = viewModel::openGhazalById,
+                                onToggleBookmark = viewModel::toggleBookmark,
+                                onClearRecent = viewModel::clearRecentFals,
+                                onBackToNiyyat = backToNiyyatTab
+                            )
+                        }
+
+                        AppTab.BOOKMARKS -> {
+                            val bookmarks by viewModel.bookmarksState.collectAsStateWithLifecycle()
+                            BookmarksScreen(
+                                isLoading = bookmarks.isLoading,
+                                bookmarkedSummaries = bookmarks.bookmarkedSummaries,
+                                isActiveTab = isActive,
+                                onSelectGhazalId = viewModel::openGhazalById,
+                                onToggleBookmark = viewModel::toggleBookmark,
+                                onBackToNiyyat = backToNiyyatTab
+                            )
+                        }
+                    }
+                }
+
+                EditorialToastOverlay(
+                    toastEvent = chromeState.toastEvent,
+                    onClearToast = viewModel::clearToast,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 24.dp, vertical = 92.dp)
+                )
+
+                FloatingBottomDock(
+                    activeTab = chromeState.activeTab,
+                    onSelectTab = viewModel::selectTab,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+
+            if (chromeState.isTypographySheetOpen) {
+                TypographyAndThemeSheet(
+                    selectedFont = themeState.selectedFont,
+                    selectedPalette = themeState.colorPalette,
+                    fontScale = themeState.fontScale,
+                    themeMode = themeState.themeMode,
+                    onSelectFont = viewModel::setSelectedFont,
+                    onSelectPalette = viewModel::setColorPalette,
+                    onChangeFontScale = viewModel::setFontScale,
+                    onSelectThemeMode = viewModel::setThemeMode,
+                    onDismiss = dismissTypographySheet
                 )
             }
         }
     }
 }
 
+/**
+ * Lazily composes each tab on first visit and retains its composition across switches,
+ * avoiding Crossfade teardown/re-inflation of 495-item LazyColumns on every tab tap.
+ */
+@Composable
+private fun RetainedTabHost(
+    activeTab: AppTab,
+    modifier: Modifier = Modifier,
+    content: @Composable (tab: AppTab, isActive: Boolean) -> Unit
+) {
+    val visitedTabs = remember { mutableStateMapOf<AppTab, Boolean>() }
+    if (visitedTabs[activeTab] != true) {
+        visitedTabs[activeTab] = true
+    }
+    val saveableStateHolder = rememberSaveableStateHolder()
+
+    Box(modifier = modifier) {
+        AppTab.entries.forEach { tab ->
+            if (visitedTabs[tab] == true) {
+                val isActive = tab == activeTab
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(if (isActive) 1f else 0f)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) {
+                                if (isActive) {
+                                    placeable.place(0, 0)
+                                }
+                            }
+                        }
+                ) {
+                    saveableStateHolder.SaveableStateProvider(key = tab.id) {
+                        content(tab, isActive)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Stateless presentation entry point preserved for screenshot & UI test compatibility.
+ */
 @Composable
 fun FaleHafezAppContent(
     uiState: FaleHafezUiState,
     onDrawFal: () -> Unit,
     onReturnToNiyyat: () -> Unit,
-    onSelectGhazal: (com.example.model.Ghazal) -> Unit,
+    onSelectGhazal: (Ghazal) -> Unit,
     onNavigateAdjacent: (Int) -> Unit,
     onSelectTab: (AppTab) -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -121,14 +289,26 @@ fun FaleHafezAppContent(
 ) {
     val colors = LocalEditorialColors.current
     val backToNiyyatTab = remember(onSelectTab) { { onSelectTab(AppTab.NIYYAT) } }
-    val isToastVisible by remember(uiState.toastMessage) {
-        androidx.compose.runtime.derivedStateOf { uiState.toastMessage != null }
-    }
 
-    LaunchedEffect(uiState.toastMessage) {
-        if (uiState.toastMessage != null) {
-            delay(2200)
-            onClearToast()
+    val summaryById = remember(uiState.allGhazals) {
+        uiState.allGhazals.associate { it.id to it.toSummary() }
+    }
+    val recentSummaries = remember(summaryById, uiState.sessionHistoryIds) {
+        uiState.sessionHistoryIds.mapNotNull { summaryById[it] }
+    }
+    val filteredSummaries = remember(uiState.filteredGhazals) {
+        uiState.filteredGhazals.map { it.toSummary() }
+    }
+    val bookmarkedSummaries = remember(uiState.allGhazals, uiState.settings.bookmarkedIds) {
+        uiState.allGhazals
+            .filter { it.id in uiState.settings.bookmarkedIds }
+            .map { it.toSummary() }
+    }
+    val onSelectById = remember(uiState.allGhazals, onSelectGhazal) {
+        { id: Int ->
+            val found = uiState.allGhazals.getOrNull(id - 1)?.takeIf { it.id == id }
+                ?: uiState.allGhazals.find { it.id == id }
+            if (found != null) onSelectGhazal(found)
         }
     }
 
@@ -140,8 +320,6 @@ fun FaleHafezAppContent(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             EditorialTopBar(
-                selectedFont = uiState.settings.selectedFont,
-                selectedPalette = uiState.settings.colorPalette,
                 onOpenTypographySheet = onOpenTypographySheet,
                 onToggleTheme = onToggleTheme
             )
@@ -152,23 +330,21 @@ fun FaleHafezAppContent(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            Crossfade(
-                targetState = uiState.activeTab,
-                animationSpec = tween(durationMillis = 140),
-                label = "main_tab_page_transition",
+            RetainedTabHost(
+                activeTab = uiState.activeTab,
                 modifier = Modifier.fillMaxSize()
-            ) { targetTab ->
+            ) { targetTab, isActive ->
                 when (targetTab) {
                     AppTab.NIYYAT -> {
                         NiyyatAndFalScreen(
                             currentFal = uiState.currentFalGhazal,
                             falDrawSequence = uiState.falDrawSequence,
-                            allGhazals = uiState.allGhazals,
-                            sessionHistoryIds = uiState.sessionHistoryIds,
+                            recentSummaries = recentSummaries.take(3),
                             bookmarkedIds = uiState.settings.bookmarkedIds,
+                            isActiveTab = isActive,
                             onDrawFal = onDrawFal,
                             onReturnToNiyyat = onReturnToNiyyat,
-                            onSelectHistoryGhazal = onSelectGhazal,
+                            onSelectHistoryGhazalId = onSelectById,
                             onNavigateAdjacent = onNavigateAdjacent,
                             onToggleBookmark = onToggleBookmark,
                             onShowToast = onShowToast
@@ -177,12 +353,14 @@ fun FaleHafezAppContent(
 
                     AppTab.DIVAN -> {
                         DivanBrowserScreen(
+                            isLoading = uiState.isLoading,
                             allCount = uiState.allGhazals.size,
-                            filteredGhazals = uiState.filteredGhazals,
+                            filteredSummaries = filteredSummaries,
                             searchQuery = uiState.searchQuery,
                             bookmarkedIds = uiState.settings.bookmarkedIds,
+                            isActiveTab = isActive,
                             onSearchQueryChange = onSearchQueryChange,
-                            onSelectGhazal = onSelectGhazal,
+                            onSelectGhazalId = onSelectById,
                             onToggleBookmark = onToggleBookmark,
                             onBackToNiyyat = backToNiyyatTab
                         )
@@ -190,10 +368,11 @@ fun FaleHafezAppContent(
 
                     AppTab.RECENT_FALS -> {
                         RecentFalsScreen(
-                            allGhazals = uiState.allGhazals,
-                            recentIds = uiState.sessionHistoryIds,
+                            isLoading = uiState.isLoading,
+                            recentSummaries = recentSummaries,
                             bookmarkedIds = uiState.settings.bookmarkedIds,
-                            onSelectGhazal = onSelectGhazal,
+                            isActiveTab = isActive,
+                            onSelectGhazalId = onSelectById,
                             onToggleBookmark = onToggleBookmark,
                             onClearRecent = onClearRecentFals,
                             onBackToNiyyat = backToNiyyatTab
@@ -202,9 +381,10 @@ fun FaleHafezAppContent(
 
                     AppTab.BOOKMARKS -> {
                         BookmarksScreen(
-                            allGhazals = uiState.allGhazals,
-                            bookmarkedIds = uiState.settings.bookmarkedIds,
-                            onSelectGhazal = onSelectGhazal,
+                            isLoading = uiState.isLoading,
+                            bookmarkedSummaries = bookmarkedSummaries,
+                            isActiveTab = isActive,
+                            onSelectGhazalId = onSelectById,
                             onToggleBookmark = onToggleBookmark,
                             onBackToNiyyat = backToNiyyatTab
                         )
@@ -212,42 +392,14 @@ fun FaleHafezAppContent(
                 }
             }
 
-            // Floating Pill Toast Confirmation above the Dock
-            AnimatedVisibility(
-                visible = isToastVisible,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
+            EditorialToastOverlay(
+                toastEvent = uiState.toastMessage?.let { ToastEvent(id = it.hashCode().toLong(), message = it) },
+                onClearToast = onClearToast,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 24.dp, vertical = 92.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.inkPrimary,
-                    border = BorderStroke(1.dp, colors.accentGold.copy(alpha = 0.5f)),
-                    modifier = Modifier.testTag("editorial_toast_banner")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = colors.accentGold,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = uiState.toastMessage.orEmpty(),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.paperBackground
-                        )
-                    }
-                }
-            }
+            )
 
-            // Modern 4-Tab Floating Bottom Navigation Dock
             FloatingBottomDock(
                 activeTab = uiState.activeTab,
                 onSelectTab = onSelectTab,
@@ -267,6 +419,54 @@ fun FaleHafezAppContent(
                 onSelectThemeMode = onSelectThemeMode,
                 onDismiss = onDismissTypographySheet
             )
+        }
+    }
+}
+
+@Composable
+private fun EditorialToastOverlay(
+    toastEvent: ToastEvent?,
+    onClearToast: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalEditorialColors.current
+
+    LaunchedEffect(toastEvent?.id) {
+        if (toastEvent != null) {
+            delay(2200)
+            onClearToast()
+        }
+    }
+
+    AnimatedVisibility(
+        visible = toastEvent != null,
+        enter = fadeIn() + slideInVertically { it / 2 },
+        exit = fadeOut() + slideOutVertically { it / 2 },
+        modifier = modifier
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = colors.inkPrimary,
+            border = BorderStroke(1.dp, colors.accentGold.copy(alpha = 0.5f)),
+            modifier = Modifier.testTag("editorial_toast_banner")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = colors.accentGold,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = toastEvent?.message.orEmpty(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.paperBackground
+                )
+            }
         }
     }
 }

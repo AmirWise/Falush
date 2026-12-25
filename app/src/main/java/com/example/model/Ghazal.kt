@@ -10,6 +10,15 @@ data class Couplet(
 )
 
 @Immutable
+data class GhazalSummary(
+    val id: Int,
+    val numberFa: String,
+    val title: String,
+    val coupletsCountFa: String,
+    val previewVerse: String
+)
+
+@Immutable
 data class Ghazal(
     val id: Int,
     val numberFa: String,
@@ -22,43 +31,55 @@ data class Ghazal(
     val coupletsCountFa: String = PersianNumerals.toPersian(couplets.size)
     val previewVerse: String = couplets.firstOrNull()?.let { "${it.m1} • ${it.m2}" }.orEmpty()
 
+    fun toSummary(): GhazalSummary = GhazalSummary(
+        id = id,
+        numberFa = numberFa,
+        title = title,
+        coupletsCountFa = coupletsCountFa,
+        previewVerse = previewVerse
+    )
+
     fun formatPoemOnly(): String {
-        val sb = StringBuilder()
-        sb.append(title).append("\n")
+        val sb = StringBuilder(couplets.size * 96 + title.length + 64)
+        sb.append(title).append('\n')
         sb.append("────────────────────\n")
-        couplets.forEach { couplet ->
-            sb.append(couplet.m1).append("\n")
+        for (i in couplets.indices) {
+            val couplet = couplets[i]
+            sb.append(couplet.m1).append('\n')
             if (couplet.m2.isNotBlank()) {
-                sb.append(couplet.m2).append("\n")
+                sb.append(couplet.m2).append('\n')
             }
-            sb.append("\n")
+            sb.append('\n')
         }
         sb.append("— دیوان خواجه شمس‌الدین محمد حافظ شیرازی")
         return sb.toString().trim()
     }
 
     fun formatTafsirOnly(): String {
-        val sb = StringBuilder()
-        sb.append("تفسیر ").append(title).append("\n")
+        val trimmedTafsir = tafsir.trim()
+        val sb = StringBuilder(trimmedTafsir.length + title.length * 2 + 80)
+        sb.append("تفسیر ").append(title).append('\n')
         sb.append("────────────────────\n")
-        sb.append(tafsir.trim()).append("\n\n")
-        sb.append("— فال حافظ شیرازی (").append(title).append(")")
+        sb.append(trimmedTafsir).append("\n\n")
+        sb.append("— فال حافظ شیرازی (").append(title).append(')')
         return sb.toString().trim()
     }
 
     fun formatFullFal(): String {
-        val sb = StringBuilder()
+        val trimmedTafsir = tafsir.trim()
+        val sb = StringBuilder(couplets.size * 96 + trimmedTafsir.length + title.length + 128)
         sb.append("✦ فال حافظ شیرازی — ").append(title).append(" ✦\n")
         sb.append("════════════════════\n\n")
-        couplets.forEach { couplet ->
-            sb.append(couplet.m1).append("\n")
+        for (i in couplets.indices) {
+            val couplet = couplets[i]
+            sb.append(couplet.m1).append('\n')
             if (couplet.m2.isNotBlank()) {
-                sb.append(couplet.m2).append("\n")
+                sb.append(couplet.m2).append('\n')
             }
-            sb.append("\n")
+            sb.append('\n')
         }
         sb.append("─── تفسیر و تأویل فال ───\n")
-        sb.append(tafsir.trim()).append("\n\n")
+        sb.append(trimmedTafsir).append("\n\n")
         sb.append("— دیوان کامل حافظ شیرازی")
         return sb.toString().trim()
     }

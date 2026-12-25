@@ -3,7 +3,6 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,16 +18,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,48 +42,86 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.model.Ghazal
+import com.example.model.GhazalSummary
 import com.example.ui.theme.LocalEditorialColors
 import com.example.util.PersianNumerals
+import kotlin.math.abs
 
 @Composable
 fun DivanBrowserScreen(
+    isLoading: Boolean = false,
+    hasError: Boolean = false,
     allCount: Int,
-    filteredGhazals: List<Ghazal>,
+    filteredSummaries: List<GhazalSummary>,
     searchQuery: String,
+    appliedQuery: String = searchQuery,
     bookmarkedIds: Set<Int>,
+    isActiveTab: Boolean = true,
     onSearchQueryChange: (String) -> Unit,
-    onSelectGhazal: (Ghazal) -> Unit,
+    onSelectGhazalId: (Int) -> Unit,
     onToggleBookmark: (Int) -> Unit,
+    onRetryLoad: () -> Unit = {},
     onBackToNiyyat: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler {
+    BackHandler(enabled = isActiveTab) {
         onBackToNiyyat()
     }
 
     val colors = LocalEditorialColors.current
-    val showClearSearch by remember(searchQuery) {
-        androidx.compose.runtime.derivedStateOf { searchQuery.isNotEmpty() }
-    }
+    val focusManager = LocalFocusManager.current
+    val listState = rememberLazyListState()
+    val showClearSearch = searchQuery.isNotEmpty()
     val onClearSearch = remember(onSearchQueryChange) {
         { onSearchQueryChange("") }
     }
-    val countSummaryText = remember(filteredGhazals.size, allCount) {
-        "نمایش ${PersianNumerals.toPersian(filteredGhazals.size)} از ${PersianNumerals.toPersian(allCount)} غزل"
+    val countSummaryText = remember(filteredSummaries.size, allCount, isLoading) {
+        if (isLoading && allCount == 0) {
+            "در حال آماده‌سازی دیوان…"
+        } else {
+            "نمایش ${PersianNumerals.toPersian(filteredSummaries.size)} از ${PersianNumerals.toPersian(allCount)} غزل"
+        }
+    }
+
+    // Reset scroll to top when the applied search filter changes
+    LaunchedEffect(appliedQuery) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    // Clear IME focus only after a deliberate vertical drag so frame 1 of scroll never hitches
+    val clearFocusOnDragConnection = remember(focusManager) {
+        var accumulatedDrag = 0f
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    accumulatedDrag += abs(available.y)
+                    if (accumulatedDrag > 28f) {
+                        accumulatedDrag = 0f
+                        focusManager.clearFocus(force = false)
+                    }
+                }
+                return Offset.Zero
+            }
+        }
     }
 
     Box(
@@ -129,6 +170,8 @@ fun DivanBrowserScreen(
                     }
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = colors.cardSurface,
@@ -168,34 +211,105 @@ fun DivanBrowserScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            LazyColumn(
-                contentPadding = PaddingValues(bottom = 115.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("divan_ghazal_list")
-            ) {
-                items(
-                    items = filteredGhazals,
-                    key = { it.id },
-                    contentType = { "ghazal_card" }
-                ) { ghazal ->
-                    val isBookmarked by remember(ghazal.id, bookmarkedIds) {
-                        androidx.compose.runtime.derivedStateOf { ghazal.id in bookmarkedIds }
-                    }
-                    val onCardClick = remember(ghazal, onSelectGhazal) {
-                        { onSelectGhazal(ghazal) }
-                    }
-                    val onBookmarkClick = remember(ghazal.id, onToggleBookmark) {
-                        { onToggleBookmark(ghazal.id) }
-                    }
+            when {
+                hasError && allCount == 0 -> {
+                    DivanErrorState(onRetry = onRetryLoad)
+                }
 
-                    GhazalEditorialCard(
-                        ghazal = ghazal,
-                        isBookmarked = isBookmarked,
-                        onClick = onCardClick,
-                        onToggleBookmark = onBookmarkClick
-                    )
+                isLoading && allCount == 0 -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("divan_loading_state"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = colors.accentTurquoise)
+                    }
+                }
+
+                allCount > 0 && filteredSummaries.isEmpty() && showClearSearch -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 48.dp)
+                            .testTag("empty_divan_search_state"),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.accentTurquoiseSoft,
+                            modifier = Modifier.size(68.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = colors.accentTurquoise,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "غزلی با این عبارت یافت نشد",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.inkPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "عبارت دیگری بنویسید یا شمارهٔ غزل را از ۱ تا ۴۹۵ جستجو کنید.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.inkSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = onClearSearch,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, colors.accentTurquoise)
+                        ) {
+                            Text(
+                                text = "پاک کردن جستجو",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.accentTurquoise
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(bottom = 115.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(clearFocusOnDragConnection)
+                            .testTag("divan_ghazal_list")
+                    ) {
+                        items(
+                            items = filteredSummaries,
+                            key = { it.id },
+                            contentType = { "ghazal_card" }
+                        ) { summary ->
+                            val isBookmarked = summary.id in bookmarkedIds
+                            val onCardClick = remember(summary.id, onSelectGhazalId) {
+                                { onSelectGhazalId(summary.id) }
+                            }
+                            val onBookmarkClick = remember(summary.id, onToggleBookmark) {
+                                { onToggleBookmark(summary.id) }
+                            }
+
+                            GhazalEditorialCard(
+                                summary = summary,
+                                isBookmarked = isBookmarked,
+                                onClick = onCardClick,
+                                onToggleBookmark = onBookmarkClick
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -203,152 +317,309 @@ fun DivanBrowserScreen(
 }
 
 @Composable
+private fun DivanErrorState(onRetry: () -> Unit) {
+    val colors = LocalEditorialColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 48.dp)
+            .testTag("divan_error_state"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "خطا در بارگذاری دیوان حافظ",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = colors.inkPrimary,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "لطفاً دوباره تلاش کنید.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.inkSecondary,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        OutlinedButton(
+            onClick = onRetry,
+            shape = CircleShape,
+            border = BorderStroke(1.dp, colors.accentTurquoise)
+        ) {
+            Text(
+                text = "تلاش مجدد",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.accentTurquoise
+            )
+        }
+    }
+}
+
+@Composable
 fun RecentFalsScreen(
-    allGhazals: List<Ghazal>,
-    recentIds: List<Int>,
+    isLoading: Boolean = false,
+    recentSummaries: List<GhazalSummary>,
     bookmarkedIds: Set<Int>,
-    onSelectGhazal: (Ghazal) -> Unit,
+    isActiveTab: Boolean = true,
+    onSelectGhazalId: (Int) -> Unit,
     onToggleBookmark: (Int) -> Unit,
     onClearRecent: () -> Unit,
     onBackToNiyyat: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler {
+    BackHandler(enabled = isActiveTab) {
         onBackToNiyyat()
     }
 
     val colors = LocalEditorialColors.current
-    val recentGhazals by remember(allGhazals, recentIds) {
-        androidx.compose.runtime.derivedStateOf {
-            if (allGhazals.isEmpty()) emptyList()
-            else recentIds.mapNotNull { id -> allGhazals.getOrNull(id - 1) }
-        }
-    }
-    val recentCountSubtitle = remember(recentGhazals.size) {
-        "${PersianNumerals.toPersian(recentGhazals.size)} تفأل ثبت‌شده"
+    val recentCountSubtitle = remember(recentSummaries.size) {
+        "${PersianNumerals.toPersian(recentSummaries.size)} تفأل ثبت‌شده"
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.paperBackground),
-            contentAlignment = Alignment.TopCenter
+        contentAlignment = Alignment.TopCenter
     ) {
-        if (recentGhazals.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .padding(horizontal = 32.dp, vertical = 64.dp)
-                    .testTag("empty_recent_state"),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.accentTurquoiseSoft,
-                    modifier = Modifier.size(80.dp)
+        when {
+            isLoading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.History,
-                            contentDescription = null,
-                            tint = colors.accentTurquoise,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
+                    CircularProgressIndicator(color = colors.accentTurquoise)
                 }
-                Spacer(modifier = Modifier.height(20.dp))
-                Text(
-                    text = stringResource(R.string.empty_recent_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.inkPrimary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.empty_recent_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.inkSecondary,
-                    textAlign = TextAlign.Center
-                )
             }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 820.dp)
-                    .padding(horizontal = 20.dp)
-            ) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+
+            recentSummaries.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .padding(horizontal = 32.dp, vertical = 64.dp)
+                        .testTag("empty_recent_state"),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.history_section_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.inkPrimary
-                        )
-                        Text(
-                            text = recentCountSubtitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.accentTurquoise
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.accentTurquoiseSoft,
+                        modifier = Modifier.size(80.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.History,
+                                contentDescription = null,
+                                tint = colors.accentTurquoise,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Text(
+                        text = stringResource(R.string.empty_recent_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.inkPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.empty_recent_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.inkSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            else -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 820.dp)
+                        .padding(horizontal = 20.dp)
+                ) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.history_section_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.inkPrimary
+                            )
+                            Text(
+                                text = recentCountSubtitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.accentTurquoise
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onClearRecent,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, colors.hairlineBorder),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("clear_recent_fals_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = null,
+                                tint = colors.inkSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "پاک‌سازی تاریخچه",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.inkSecondary
+                            )
+                        }
                     }
 
-                    OutlinedButton(
-                        onClick = onClearRecent,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, colors.hairlineBorder),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("clear_recent_fals_button")
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = 115.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("recent_ghazal_list")
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = null,
-                            tint = colors.inkSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "پاک‌سازی تاریخچه",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.inkSecondary
-                        )
+                        items(
+                            items = recentSummaries,
+                            key = { it.id },
+                            contentType = { "ghazal_card" }
+                        ) { summary ->
+                            val isBookmarked = summary.id in bookmarkedIds
+                            val onCardClick = remember(summary.id, onSelectGhazalId) {
+                                { onSelectGhazalId(summary.id) }
+                            }
+                            val onBookmarkClick = remember(summary.id, onToggleBookmark) {
+                                { onToggleBookmark(summary.id) }
+                            }
+
+                            GhazalEditorialCard(
+                                summary = summary,
+                                isBookmarked = isBookmarked,
+                                onClick = onCardClick,
+                                onToggleBookmark = onBookmarkClick
+                            )
+                        }
                     }
                 }
+            }
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.height(10.dp))
+@Composable
+fun BookmarksScreen(
+    isLoading: Boolean = false,
+    bookmarkedSummaries: List<GhazalSummary>,
+    isActiveTab: Boolean = true,
+    onSelectGhazalId: (Int) -> Unit,
+    onToggleBookmark: (Int) -> Unit,
+    onBackToNiyyat: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(enabled = isActiveTab) {
+        onBackToNiyyat()
+    }
 
+    val colors = LocalEditorialColors.current
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.paperBackground),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        when {
+            isLoading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = colors.accentTurquoise)
+                }
+            }
+
+            bookmarkedSummaries.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .padding(horizontal = 32.dp, vertical = 64.dp)
+                        .testTag("empty_bookmarks_state"),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.accentTurquoiseSoft,
+                        modifier = Modifier.size(80.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+                                contentDescription = null,
+                                tint = colors.accentTurquoise,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Text(
+                        text = stringResource(R.string.empty_bookmarks_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.inkPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.empty_bookmarks_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.inkSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            else -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 115.dp),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 12.dp,
+                        bottom = 115.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxSize()
-                        .testTag("recent_ghazal_list")
+                        .widthIn(max = 820.dp)
+                        .testTag("bookmarks_ghazal_list")
                 ) {
                     items(
-                        items = recentGhazals,
+                        items = bookmarkedSummaries,
                         key = { it.id },
                         contentType = { "ghazal_card" }
-                    ) { ghazal ->
-                        val isBookmarked by remember(ghazal.id, bookmarkedIds) {
-                            androidx.compose.runtime.derivedStateOf { ghazal.id in bookmarkedIds }
+                    ) { summary ->
+                        val onCardClick = remember(summary.id, onSelectGhazalId) {
+                            { onSelectGhazalId(summary.id) }
                         }
-                        val onCardClick = remember(ghazal, onSelectGhazal) {
-                            { onSelectGhazal(ghazal) }
-                        }
-                        val onBookmarkClick = remember(ghazal.id, onToggleBookmark) {
-                            { onToggleBookmark(ghazal.id) }
+                        val onBookmarkClick = remember(summary.id, onToggleBookmark) {
+                            { onToggleBookmark(summary.id) }
                         }
 
                         GhazalEditorialCard(
-                            ghazal = ghazal,
-                            isBookmarked = isBookmarked,
+                            summary = summary,
+                            isBookmarked = true,
                             onClick = onCardClick,
                             onToggleBookmark = onBookmarkClick
                         )
@@ -360,111 +631,8 @@ fun RecentFalsScreen(
 }
 
 @Composable
-fun BookmarksScreen(
-    allGhazals: List<Ghazal>,
-    bookmarkedIds: Set<Int>,
-    onSelectGhazal: (Ghazal) -> Unit,
-    onToggleBookmark: (Int) -> Unit,
-    onBackToNiyyat: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    BackHandler {
-        onBackToNiyyat()
-    }
-
-    val colors = LocalEditorialColors.current
-    val bookmarkedGhazals by remember(allGhazals, bookmarkedIds) {
-        androidx.compose.runtime.derivedStateOf {
-            allGhazals.filter { it.id in bookmarkedIds }
-        }
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.paperBackground),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        if (bookmarkedGhazals.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .padding(horizontal = 32.dp, vertical = 64.dp)
-                    .testTag("empty_bookmarks_state"),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.accentTurquoiseSoft,
-                    modifier = Modifier.size(80.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.MenuBook,
-                            contentDescription = null,
-                            tint = colors.accentTurquoise,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(20.dp))
-                Text(
-                    text = stringResource(R.string.empty_bookmarks_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.inkPrimary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.empty_bookmarks_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.inkSecondary,
-                    textAlign = TextAlign.Center
-                )
-            }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 12.dp,
-                    bottom = 115.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 820.dp)
-                    .testTag("bookmarks_ghazal_list")
-            ) {
-                items(
-                    items = bookmarkedGhazals,
-                    key = { it.id },
-                    contentType = { "ghazal_card" }
-                ) { ghazal ->
-                    val onCardClick = remember(ghazal, onSelectGhazal) {
-                        { onSelectGhazal(ghazal) }
-                    }
-                    val onBookmarkClick = remember(ghazal.id, onToggleBookmark) {
-                        { onToggleBookmark(ghazal.id) }
-                    }
-
-                    GhazalEditorialCard(
-                        ghazal = ghazal,
-                        isBookmarked = true,
-                        onClick = onCardClick,
-                        onToggleBookmark = onBookmarkClick
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun GhazalEditorialCard(
-    ghazal: Ghazal,
+    summary: GhazalSummary,
     isBookmarked: Boolean,
     onClick: () -> Unit,
     onToggleBookmark: () -> Unit
@@ -478,7 +646,7 @@ private fun GhazalEditorialCard(
         border = BorderStroke(1.dp, colors.hairlineBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("ghazal_card_${ghazal.id}")
+            .testTag("ghazal_card_${summary.id}")
     ) {
         Row(
             modifier = Modifier
@@ -494,7 +662,7 @@ private fun GhazalEditorialCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = ghazal.numberFa,
+                    text = summary.numberFa,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = colors.accentTurquoise
@@ -509,21 +677,21 @@ private fun GhazalEditorialCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = ghazal.title,
+                        text = summary.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.inkPrimary
                     )
                     Text(
-                        text = "• ${ghazal.coupletsCountFa} بیت",
+                        text = "• ${summary.coupletsCountFa} بیت",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.accentGold
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                if (ghazal.previewVerse.isNotEmpty()) {
+                if (summary.previewVerse.isNotEmpty()) {
                     Text(
-                        text = ghazal.previewVerse,
+                        text = summary.previewVerse,
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.inkSecondary,
                         maxLines = 1,
@@ -536,7 +704,7 @@ private fun GhazalEditorialCard(
                 onClick = onToggleBookmark,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .testTag("bookmark_item_btn_${ghazal.id}")
+                    .testTag("bookmark_item_btn_${summary.id}")
             ) {
                 Icon(
                     imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,

@@ -1,15 +1,21 @@
 package com.example
 
 import android.app.Activity
+import android.app.Application
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Looper
 import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.HafezRepository
 import com.example.data.UserSettings
@@ -21,6 +27,8 @@ import com.example.util.CopyShareHelper
 import com.example.util.PersianNumerals
 import com.example.viewmodel.AppTab
 import com.example.viewmodel.FaleHafezUiState
+import com.example.viewmodel.FaleHafezViewModel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -34,7 +42,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
-import android.os.Looper
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -205,5 +212,226 @@ class ExampleRobolectricTest {
         assertTrue(File(outDir, "playstore_2_fal_reading.png").exists())
         assertTrue(File(outDir, "playstore_3_divan_list.png").exists())
         assertTrue(File(outDir, "playstore_4_recent_fals.png").exists())
+    }
+
+    @Test
+    fun `verify full 495-draw session exhaustion and normalized search index`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = HafezRepository(context)
+        val ghazals = repo.loadFromAssetsBlocking()
+
+        val drawnIds = HashSet<Int>(ghazals.size)
+        repeat(ghazals.size) {
+            val drawn = repo.drawCryptographicRandomGhazal(ghazals, drawnIds)
+            assertFalse("Ghazal ${drawn.id} repeated before session exhausted", drawn.id in drawnIds)
+            drawnIds.add(drawn.id)
+        }
+        assertEquals(495, drawnIds.size)
+
+        // Verify streaming JsonReader populated searchIndexText cleanly for first & last ghazals
+        assertTrue(ghazals.first().searchIndexText.startsWith("1 "))
+        assertTrue(ghazals.last().searchIndexText.startsWith("495 "))
+        assertTrue(ghazals.first().searchIndexText.contains("ساقی"))
+    }
+
+    @Test
+    fun `verify ViewModel restores state from SavedStateHandle and filters multi-word queries`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val handle = SavedStateHandle(
+            mapOf(
+                "active_tab_id" to AppTab.DIVAN.id,
+                "current_fal_id" to 3,
+                "search_query" to "ترک شیرازی"
+            )
+        )
+        val viewModel = FaleHafezViewModel(app, handle)
+        var latestState = FaleHafezUiState()
+
+        composeTestRule.setContent {
+            val collected = viewModel.uiState.collectAsStateWithLifecycle()
+            latestState = collected.value
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            !latestState.isLoading &&
+                latestState.currentFalGhazal?.id == 3 &&
+                latestState.filteredGhazals.any { it.id == 3 }
+        }
+
+        assertEquals(AppTab.DIVAN, latestState.activeTab)
+        assertEquals(3, latestState.currentFalGhazal?.id)
+        assertEquals("ترک شیرازی", latestState.searchQuery)
+        assertTrue(latestState.filteredGhazals.any { it.id == 3 })
+
+        // Adjacent wrap-around navigation from Ghazal 1 -> 495
+        viewModel.openSpecificGhazal(latestState.allGhazals.first())
+        viewModel.navigateAdjacentGhazal(-1)
+        composeTestRule.waitUntil(timeoutMillis = 3_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            latestState.currentFalGhazal?.id == 495
+        }
+        assertEquals(495, latestState.currentFalGhazal?.id)
+    }
+
+    @Test
+    fun `verify empty Divan search state renders gracefully`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val ghazals = HafezRepository(context).loadFromAssetsBlocking()
+        val emptyState = FaleHafezUiState(
+            isLoading = false,
+            allGhazals = ghazals,
+            filteredGhazals = emptyList(),
+            searchQuery = "عبارت_ناموجود_تست",
+            activeTab = AppTab.DIVAN
+        )
+
+        composeTestRule.setContent {
+            FaleHafezTheme {
+                FaleHafezAppContent(
+                    uiState = emptyState,
+                    onDrawFal = {},
+                    onReturnToNiyyat = {},
+                    onSelectGhazal = {},
+                    onNavigateAdjacent = {},
+                    onSelectTab = {},
+                    onSearchQueryChange = {},
+                    onToggleBookmark = {},
+                    onClearRecentFals = {},
+                    onOpenTypographySheet = {},
+                    onDismissTypographySheet = {},
+                    onToggleTheme = {},
+                    onSelectThemeMode = {},
+                    onSelectPalette = {},
+                    onSelectFont = {},
+                    onChangeFontScale = {},
+                    onShowToast = {},
+                    onClearToast = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("empty_divan_search_state").assertIsDisplayed()
+    }
+
+    @Test
+    fun `verify precompiled SQLite repository parity and Persian search correctness`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = HafezRepository(context)
+        val jsonGhazals = repo.loadFromAssetsBlocking()
+        val summaries = repo.getGhazalSummaries()
+
+        assertEquals(495, summaries.size)
+        assertEquals(jsonGhazals.first().title, summaries.first().title)
+        assertEquals(jsonGhazals.last().title, summaries.last().title)
+
+        val g1 = repo.getGhazalById(1)
+        assertNotNull(g1)
+        assertEquals(jsonGhazals.first().couplets, g1?.couplets)
+        assertEquals(jsonGhazals.first().tafsir, g1?.tafsir)
+
+        // Exact numeric ID matching without 176-item substring pollution
+        val hit1 = repo.searchSummaries("1")
+        assertEquals(listOf(1), hit1.map { it.id })
+
+        val hit125 = repo.searchSummaries("۱۲۵")
+        assertEquals(listOf(125), hit125.map { it.id })
+
+        val hitTitle1 = repo.searchSummaries("شماره ۱")
+        assertEquals(listOf(1), hitTitle1.map { it.id })
+
+        // Diacritic, compound ZWNJ/space, Alef-madda, and Hamza search variants
+        assertTrue(repo.searchSummaries("مثلا").isNotEmpty())
+        assertTrue(repo.searchSummaries("میرود").any { it.id == 5 })
+        assertTrue(repo.searchSummaries("می‌رود").any { it.id == 5 })
+        assertTrue(repo.searchSummaries("صاحبدلان").any { it.id == 5 })
+        assertTrue(repo.searchSummaries("اسمان").isNotEmpty())
+        assertEquals(
+            repo.searchSummaries("آئین").map { it.id },
+            repo.searchSummaries("آیین").map { it.id }
+        )
+    }
+
+    @Test
+    fun `verify reader back navigation preserves origin tab and rapid theme toggle is deterministic`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = FaleHafezViewModel(app, SavedStateHandle())
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            !viewModel.niyyatState.value.isLoading
+        }
+
+        // Draw a Fal on Niyyat, then browse Divan and open Ghazal 10
+        viewModel.drawNewFal()
+        composeTestRule.waitUntil(timeoutMillis = 3_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            viewModel.niyyatState.value.currentFal != null
+        }
+        val drawnId = viewModel.niyyatState.value.currentFal!!.id
+
+        viewModel.selectTab(AppTab.DIVAN)
+        assertEquals(AppTab.DIVAN, viewModel.chromeState.value.activeTab)
+
+        viewModel.openGhazalById(10)
+        composeTestRule.waitUntil(timeoutMillis = 3_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            viewModel.niyyatState.value.currentFal?.id == 10
+        }
+
+        // System Back from reader returns to DIVAN and restores the previously drawn Fal
+        viewModel.returnFromReaderBack()
+        composeTestRule.waitUntil(timeoutMillis = 3_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            viewModel.chromeState.value.activeTab == AppTab.DIVAN &&
+                viewModel.niyyatState.value.currentFal?.id == drawnId
+        }
+        assertEquals(AppTab.DIVAN, viewModel.chromeState.value.activeTab)
+        assertEquals(drawnId, viewModel.niyyatState.value.currentFal?.id)
+
+        // Rapid consecutive theme toggles must alternate without stale reads
+        viewModel.setThemeMode(ThemeMode.LIGHT)
+        viewModel.cycleThemeMode(isSystemDark = false)
+        assertEquals(ThemeMode.DARK, viewModel.themeState.value.themeMode)
+        viewModel.cycleThemeMode(isSystemDark = false)
+        assertEquals(ThemeMode.LIGHT, viewModel.themeState.value.themeMode)
+    }
+
+    @Test
+    fun `verify loading state does not flash empty recent or bookmarks screens`() {
+        val loadingState = FaleHafezUiState(
+            isLoading = true,
+            allGhazals = emptyList(),
+            activeTab = AppTab.RECENT_FALS,
+            sessionHistoryIds = listOf(1, 2),
+            settings = UserSettings(bookmarkedIds = setOf(1), recentFalIds = listOf(1, 2))
+        )
+
+        composeTestRule.setContent {
+            FaleHafezTheme {
+                FaleHafezAppContent(
+                    uiState = loadingState,
+                    onDrawFal = {},
+                    onReturnToNiyyat = {},
+                    onSelectGhazal = {},
+                    onNavigateAdjacent = {},
+                    onSelectTab = {},
+                    onSearchQueryChange = {},
+                    onToggleBookmark = {},
+                    onClearRecentFals = {},
+                    onOpenTypographySheet = {},
+                    onDismissTypographySheet = {},
+                    onToggleTheme = {},
+                    onSelectThemeMode = {},
+                    onSelectPalette = {},
+                    onSelectFont = {},
+                    onChangeFontScale = {},
+                    onShowToast = {},
+                    onClearToast = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("empty_recent_state").assertDoesNotExist()
     }
 }

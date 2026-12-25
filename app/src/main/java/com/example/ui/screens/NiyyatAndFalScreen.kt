@@ -3,7 +3,9 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -11,16 +13,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,25 +36,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,33 +65,55 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.Couplet
 import com.example.model.Ghazal
+import com.example.model.GhazalSummary
 import com.example.ui.theme.LocalEditorialColors
 import com.example.util.CopyShareHelper
 import com.example.util.PersianNumerals
 import kotlinx.coroutines.launch
 
 private val FastSmoothEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+private const val HOLD_DRAW_DURATION_MS = 850
 
 private enum class FalContentViewMode(val id: String, val labelFa: String) {
     COMBINED("combined", "شعر و تفسیر"),
@@ -94,55 +125,47 @@ private enum class FalContentViewMode(val id: String, val labelFa: String) {
 fun NiyyatAndFalScreen(
     currentFal: Ghazal?,
     falDrawSequence: Int,
-    allGhazals: List<Ghazal>,
-    sessionHistoryIds: List<Int>,
+    recentSummaries: List<GhazalSummary>,
     bookmarkedIds: Set<Int>,
+    isActiveTab: Boolean = true,
     onDrawFal: () -> Unit,
     onReturnToNiyyat: () -> Unit,
-    onSelectHistoryGhazal: (Ghazal) -> Unit,
+    onBackFromReader: () -> Unit = onReturnToNiyyat,
+    onSelectHistoryGhazalId: (Int) -> Unit,
     onNavigateAdjacent: (Int) -> Unit,
     onToggleBookmark: (Int) -> Unit,
     onShowToast: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (currentFal != null) {
-        BackHandler {
-            onReturnToNiyyat()
-        }
+    BackHandler(enabled = isActiveTab && currentFal != null) {
+        onBackFromReader()
     }
 
-    val homeRecentGhazals by androidx.compose.runtime.remember(allGhazals, sessionHistoryIds) {
-        androidx.compose.runtime.derivedStateOf {
-            if (allGhazals.isEmpty() || sessionHistoryIds.isEmpty()) {
-                emptyList()
-            } else {
-                sessionHistoryIds.take(3).mapNotNull { id -> allGhazals.getOrNull(id - 1) }
-            }
-        }
-    }
-
-    androidx.compose.animation.Crossfade(
+    AnimatedContent(
         targetState = currentFal,
-        animationSpec = tween(140, easing = FastSmoothEasing),
+        transitionSpec = {
+            fadeIn(animationSpec = tween(140, easing = FastSmoothEasing)) togetherWith
+                fadeOut(animationSpec = tween(110, easing = FastSmoothEasing))
+        },
+        contentKey = { it != null },
         label = "niyyat_fal_transition",
         modifier = modifier.fillMaxSize()
     ) { ghazal ->
         if (ghazal == null) {
             NiyyatLandingView(
-                recentHistoryGhazals = homeRecentGhazals,
+                recentHistorySummaries = recentSummaries,
                 onDrawFal = onDrawFal,
-                onSelectHistoryGhazal = onSelectHistoryGhazal
+                onSelectHistoryGhazalId = onSelectHistoryGhazalId
             )
         } else {
-            val isBookmarked by androidx.compose.runtime.remember(ghazal.id, bookmarkedIds) {
-                androidx.compose.runtime.derivedStateOf { ghazal.id in bookmarkedIds }
-            }
-            val onToggleCurrentBookmark = androidx.compose.runtime.remember(ghazal.id, onToggleBookmark) {
+            val isBookmarked = ghazal.id in bookmarkedIds
+            val onToggleCurrentBookmark = remember(ghazal.id, onToggleBookmark) {
                 { onToggleBookmark(ghazal.id) }
             }
 
             FalReadingEditorialView(
                 ghazal = ghazal,
+                falDrawSequence = falDrawSequence,
                 isBookmarked = isBookmarked,
                 onRedrawFal = onDrawFal,
                 onReturnToNiyyat = onReturnToNiyyat,
@@ -157,9 +180,9 @@ fun NiyyatAndFalScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NiyyatLandingView(
-    recentHistoryGhazals: List<Ghazal>,
+    recentHistorySummaries: List<GhazalSummary>,
     onDrawFal: () -> Unit,
-    onSelectHistoryGhazal: (Ghazal) -> Unit
+    onSelectHistoryGhazalId: (Int) -> Unit
 ) {
     val colors = LocalEditorialColors.current
     val scrollState = rememberScrollState()
@@ -178,7 +201,6 @@ private fun NiyyatLandingView(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Compact Modern Rounded Hero Card (28.dp corners)
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = colors.cardSurface,
@@ -257,15 +279,13 @@ private fun NiyyatLandingView(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Full-Width Generously Sized Rounded Editorial Hold-to-Draw Button
                     HoldToDrawFalButton(
                         onDrawComplete = onDrawFal
                     )
                 }
             }
 
-            // Recent Fals on Home Screen: Strictly limited to maximum 3 items
-            if (recentHistoryGhazals.isNotEmpty()) {
+            if (recentHistorySummaries.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -279,9 +299,9 @@ private fun NiyyatLandingView(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        recentHistoryGhazals.forEach { ghazal ->
-                            val onHistoryChipClick = androidx.compose.runtime.remember(ghazal, onSelectHistoryGhazal) {
-                                { onSelectHistoryGhazal(ghazal) }
+                        recentHistorySummaries.forEach { summary ->
+                            val onHistoryChipClick = remember(summary.id, onSelectHistoryGhazalId) {
+                                { onSelectHistoryGhazalId(summary.id) }
                             }
                             Surface(
                                 onClick = onHistoryChipClick,
@@ -290,10 +310,10 @@ private fun NiyyatLandingView(
                                 border = BorderStroke(1.dp, colors.hairlineBorder),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .testTag("history_chip_${ghazal.id}")
+                                    .testTag("history_chip_${summary.id}")
                             ) {
                                 Text(
-                                    text = ghazal.title,
+                                    text = summary.title,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Medium,
                                     color = colors.inkPrimary,
@@ -307,7 +327,6 @@ private fun NiyyatLandingView(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Subtle Editorial Ownership Footer (وایز استودیو | Wise Studio)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -340,105 +359,111 @@ private fun HoldToDrawFalButton(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalEditorialColors.current
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val interactionSource = androidx.compose.runtime.remember {
-        androidx.compose.foundation.interaction.MutableInteractionSource()
-    }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val progress = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
-    var showBriefTapHint by androidx.compose.runtime.remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
+    var isHolding by remember { mutableStateOf(false) }
+    val progress = remember { Animatable(0f) }
+    var showBriefTapHint by remember { mutableStateOf(false) }
 
-    androidx.compose.runtime.LaunchedEffect(isPressed) {
-        if (isPressed) {
-            showBriefTapHint = false
-            haptic.performHapticFeedback(
-                androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
-            )
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = 2000,
-                    easing = androidx.compose.animation.core.LinearEasing
-                )
-            )
-            if (progress.value >= 0.99f) {
-                haptic.performHapticFeedback(
-                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
-                )
-                onDrawComplete()
-                progress.snapTo(0f)
-            }
-        } else {
-            val stoppedAt = progress.value
-            if (stoppedAt > 0.01f && stoppedAt < 0.35f) {
-                showBriefTapHint = true
-            }
-            if (stoppedAt > 0f && stoppedAt < 0.99f) {
-                progress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 240, easing = FastSmoothEasing)
-                )
-            } else {
-                progress.snapTo(0f)
-            }
-        }
+    val baseWashColor = remember(colors.accentTurquoise) { colors.accentTurquoise.copy(alpha = 0.14f) }
+    val fillColor = remember(colors.accentTurquoise) { colors.accentTurquoise.copy(alpha = 0.90f) }
+    val borderHoldingColor = remember(colors.accentGold) { colors.accentGold.copy(alpha = 0.88f) }
+    val borderIdleColor = remember(colors.accentTurquoise) { colors.accentTurquoise.copy(alpha = 0.55f) }
+    val ringBgActiveColor = remember { Color.White.copy(alpha = 0.3f) }
+    val ringBgIdleColor = remember(colors.accentTurquoise) { colors.accentTurquoise.copy(alpha = 0.25f) }
+    val cornerRadius = remember(density) {
+        val px = with(density) { 24.dp.toPx() }
+        CornerRadius(px, px)
+    }
+    val borderHoldingStroke = remember(density) { Stroke(width = with(density) { 1.5.dp.toPx() }) }
+    val borderIdleStroke = remember(density) { Stroke(width = with(density) { 1.dp.toPx() }) }
+    val ringStrokeWidthPx = remember(density) { with(density) { 3.2.dp.toPx() } }
+    val ringTrackStroke = remember(ringStrokeWidthPx) { Stroke(width = ringStrokeWidthPx) }
+    val ringArcStroke = remember(ringStrokeWidthPx) { Stroke(width = ringStrokeWidthPx, cap = StrokeCap.Round) }
+
+    val isPastMidpoint by remember {
+        derivedStateOf { progress.value > 0.45f }
     }
 
-    val isHolding = isPressed
-    val isPastMidpoint by androidx.compose.runtime.remember {
-        androidx.compose.runtime.derivedStateOf { progress.value > 0.45f }
-    }
-
-    // Hardware-accelerated zero-clipping, zero-Path, DrawScope-only button
+    // Immediate pointer-down detection avoids TapGestureDetector's 100ms scroll-container delay
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(88.dp)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {}
-            )
+            .semantics { role = Role.Button }
+            .pointerInput(onDrawComplete) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    isHolding = true
+                    showBriefTapHint = false
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+
+                    val animJob = coroutineScope.launch {
+                        progress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(
+                                durationMillis = HOLD_DRAW_DURATION_MS,
+                                easing = LinearEasing
+                            )
+                        )
+                        if (progress.value >= 0.99f) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isHolding = false
+                            onDrawComplete()
+                            progress.snapTo(0f)
+                        }
+                    }
+
+                    waitForUpOrCancellation()
+                    if (isHolding) {
+                        isHolding = false
+                        animJob.cancel()
+                        val stoppedAt = progress.value
+                        if (stoppedAt < 0.99f) {
+                            showBriefTapHint = true
+                            coroutineScope.launch {
+                                progress.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = tween(durationMillis = 200, easing = FastSmoothEasing)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             .testTag("draw_fal_button"),
         contentAlignment = Alignment.Center
     ) {
-        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
             val p = progress.value.coerceIn(0f, 1f)
-            val cornerPx = 24.dp.toPx()
-            val cr = androidx.compose.ui.geometry.CornerRadius(cornerPx, cornerPx)
 
-            // 1. Base card surface + subtle turquoise wash
             drawRoundRect(
                 color = colors.elevatedSurface,
-                cornerRadius = cr
+                cornerRadius = cornerRadius
             )
             drawRoundRect(
-                color = colors.accentTurquoise.copy(alpha = 0.14f),
-                cornerRadius = cr
+                color = baseWashColor,
+                cornerRadius = cornerRadius
             )
 
-            // 2. Smooth RTL hardware-accelerated rounded progress fill (zero Path/clip overhead!)
             if (p > 0.005f) {
                 val fillW = (size.width * p).coerceIn(0f, size.width)
                 drawRoundRect(
-                    color = colors.accentTurquoise.copy(alpha = 0.90f),
-                    topLeft = androidx.compose.ui.geometry.Offset(size.width - fillW, 0f),
-                    size = androidx.compose.ui.geometry.Size(fillW, size.height),
-                    cornerRadius = cr
+                    color = fillColor,
+                    topLeft = Offset(size.width - fillW, 0f),
+                    size = Size(fillW, size.height),
+                    cornerRadius = cornerRadius
                 )
             }
 
-            // 3. Crisp perimeter border
             drawRoundRect(
-                color = if (isHolding) colors.accentGold.copy(alpha = 0.88f) else colors.accentTurquoise.copy(alpha = 0.55f),
-                cornerRadius = cr,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = (if (isHolding) 1.5.dp else 1.dp).toPx()
-                )
+                color = if (isHolding) borderHoldingColor else borderIdleColor,
+                cornerRadius = cornerRadius,
+                style = if (isHolding) borderHoldingStroke else borderIdleStroke
             )
         }
 
-        // Foreground Content Row (Harmonious RTL Editorial Layout)
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -446,7 +471,6 @@ private fun HoldToDrawFalButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Right (Start in RTL): Squircle Turquoise/Gold Icon Badge
             Box(
                 modifier = Modifier
                     .size(54.dp)
@@ -466,7 +490,6 @@ private fun HoldToDrawFalButton(
 
             Spacer(modifier = Modifier.width(14.dp))
 
-            // Center: Title & Dynamic Interactive Hint
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center
@@ -501,26 +524,20 @@ private fun HoldToDrawFalButton(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Left (End in RTL): Sleek Orbital Progress Ring showing exact completion visually
             Box(
                 modifier = Modifier.size(42.dp),
                 contentAlignment = Alignment.Center
             ) {
-                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
                     val p = progress.value.coerceIn(0f, 1f)
-                    val strokeW = 3.2.dp.toPx()
-                    val radius = (size.minDimension - strokeW) / 2f
-                    val centerPt = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                    val radius = (size.minDimension - ringStrokeWidthPx) / 2f
+                    val centerPt = Offset(size.width / 2f, size.height / 2f)
 
                     drawCircle(
-                        color = if (p > 0.85f) {
-                            Color.White.copy(alpha = 0.3f)
-                        } else {
-                            colors.accentTurquoise.copy(alpha = 0.25f)
-                        },
+                        color = if (p > 0.85f) ringBgActiveColor else ringBgIdleColor,
                         radius = radius,
                         center = centerPt,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW)
+                        style = ringTrackStroke
                     )
 
                     if (p > 0.005f) {
@@ -529,12 +546,9 @@ private fun HoldToDrawFalButton(
                             startAngle = -90f,
                             sweepAngle = 360f * p,
                             useCenter = false,
-                            topLeft = androidx.compose.ui.geometry.Offset(centerPt.x - radius, centerPt.y - radius),
-                            size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = strokeW,
-                                cap = androidx.compose.ui.graphics.StrokeCap.Round
-                            )
+                            topLeft = Offset(centerPt.x - radius, centerPt.y - radius),
+                            size = Size(radius * 2f, radius * 2f),
+                            style = ringArcStroke
                         )
                     }
 
@@ -556,6 +570,7 @@ private fun HoldToDrawFalButton(
 @Composable
 private fun FalReadingEditorialView(
     ghazal: Ghazal,
+    falDrawSequence: Int,
     isBookmarked: Boolean,
     onRedrawFal: () -> Unit,
     onReturnToNiyyat: () -> Unit,
@@ -565,27 +580,34 @@ private fun FalReadingEditorialView(
 ) {
     val colors = LocalEditorialColors.current
     val context = LocalContext.current
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
     var viewMode by rememberSaveable { mutableStateOf(FalContentViewMode.COMBINED) }
+
+    LaunchedEffect(ghazal.id, falDrawSequence) {
+        if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
+            listState.scrollToItem(0)
+        }
+    }
 
     val toastPoemCopied = stringResource(R.string.toast_copied_poem)
     val toastTafsirCopied = stringResource(R.string.toast_copied_tafsir)
     val toastFullCopied = stringResource(R.string.toast_copied_full)
+    val toastCopyFailed = "خطا در کپی کردن متن"
 
-    val onPrevGhazal = androidx.compose.runtime.remember(onNavigateAdjacent) { { onNavigateAdjacent(-1) } }
-    val onNextGhazal = androidx.compose.runtime.remember(onNavigateAdjacent) { { onNavigateAdjacent(1) } }
+    val onPrevGhazal = remember(onNavigateAdjacent) { { onNavigateAdjacent(-1) } }
+    val onNextGhazal = remember(onNavigateAdjacent) { { onNavigateAdjacent(1) } }
 
-    val onCopyTafsirAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastTafsirCopied) {
+    val onCopyTafsirAction = remember(ghazal.id, context, onShowToast, toastTafsirCopied) {
         {
-            CopyShareHelper.copyToClipboard(
+            val ok = CopyShareHelper.copyToClipboard(
                 context = context,
                 label = "تفسیر ${ghazal.title}",
                 text = ghazal.formatTafsirOnly()
             )
-            onShowToast(toastTafsirCopied)
+            onShowToast(if (ok) toastTafsirCopied else toastCopyFailed)
         }
     }
-    val onShareTafsirAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastTafsirCopied) {
+    val onShareTafsirAction = remember(ghazal.id, context, onShowToast, toastTafsirCopied) {
         {
             val shared = CopyShareHelper.shareOrFallbackCopy(
                 context = context,
@@ -595,17 +617,17 @@ private fun FalReadingEditorialView(
             if (!shared) onShowToast(toastTafsirCopied)
         }
     }
-    val onCopyPoemAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastPoemCopied) {
+    val onCopyPoemAction = remember(ghazal.id, context, onShowToast, toastPoemCopied) {
         {
-            CopyShareHelper.copyToClipboard(
+            val ok = CopyShareHelper.copyToClipboard(
                 context = context,
                 label = ghazal.title,
                 text = ghazal.formatPoemOnly()
             )
-            onShowToast(toastPoemCopied)
+            onShowToast(if (ok) toastPoemCopied else toastCopyFailed)
         }
     }
-    val onSharePoemAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastPoemCopied) {
+    val onSharePoemAction = remember(ghazal.id, context, onShowToast, toastPoemCopied) {
         {
             val shared = CopyShareHelper.shareOrFallbackCopy(
                 context = context,
@@ -615,17 +637,17 @@ private fun FalReadingEditorialView(
             if (!shared) onShowToast(toastPoemCopied)
         }
     }
-    val onCopyFullFalAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastFullCopied) {
+    val onCopyFullFalAction = remember(ghazal.id, context, onShowToast, toastFullCopied) {
         {
-            CopyShareHelper.copyToClipboard(
+            val ok = CopyShareHelper.copyToClipboard(
                 context = context,
                 label = "فال حافظ - ${ghazal.title}",
                 text = ghazal.formatFullFal()
             )
-            onShowToast(toastFullCopied)
+            onShowToast(if (ok) toastFullCopied else toastCopyFailed)
         }
     }
-    val onShareFullFalAction = androidx.compose.runtime.remember(ghazal, context, onShowToast, toastFullCopied) {
+    val onShareFullFalAction = remember(ghazal.id, context, onShowToast, toastFullCopied) {
         {
             val shared = CopyShareHelper.shareOrFallbackCopy(
                 context = context,
@@ -636,406 +658,622 @@ private fun FalReadingEditorialView(
         }
     }
 
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val isDualColumn = screenWidthDp >= 700 && viewMode == FalContentViewMode.COMBINED
+    val isWideCouplets = screenWidthDp >= 520
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.paperBackground),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 110.dp),
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .widthIn(max = 860.dp)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .testTag("fal_reading_view")
         ) {
-            // 1. Unified Compact Header Bar: Navigation Row + Prominent Actions Row + Segmented Mode Switcher
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = colors.cardSurface,
-                border = BorderStroke(1.dp, colors.hairlineBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                ) {
-                    // Row A: Prev Ghazal | Title & Couplets Count | Next Ghazal & Bookmark
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            onClick = onPrevGhazal,
-                            shape = CircleShape,
-                            color = colors.elevatedSurface,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .testTag("prev_ghazal_button")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                    contentDescription = stringResource(R.string.prev_ghazal),
-                                    tint = colors.inkPrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = ghazal.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.inkPrimary,
-                                maxLines = 1,
-                                modifier = Modifier.testTag("ghazal_title_text")
-                            )
-                            Text(
-                                text = "${ghazal.coupletsCountFa} ${stringResource(R.string.couplets_count_suffix)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.accentTurquoise
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Surface(
-                                onClick = onToggleBookmark,
-                                shape = CircleShape,
-                                color = if (isBookmarked) colors.accentTurquoiseSoft else colors.elevatedSurface,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .testTag("bookmark_toggle_button")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                        contentDescription = stringResource(R.string.bookmark_toggle),
-                                        tint = if (isBookmarked) colors.accentTurquoise else colors.inkPrimary,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                onClick = onNextGhazal,
-                                shape = CircleShape,
-                                color = colors.elevatedSurface,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .testTag("next_ghazal_button")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                                        contentDescription = stringResource(R.string.next_ghazal),
-                                        tint = colors.inkPrimary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Row B: Clear, Full-Width Action Buttons: [فال مجدد] & [صفحهٔ اصلی (نیت مجدد)]
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            onClick = onRedrawFal,
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                horizontal = 14.dp,
-                                vertical = 9.dp
-                            ),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.accentTurquoise,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .testTag("redraw_fal_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.btn_redraw_fal),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = onReturnToNiyyat,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, colors.hairlineBorder),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                horizontal = 14.dp,
-                                vertical = 9.dp
-                            ),
-                            modifier = Modifier
-                                .weight(1.15f)
-                                .height(42.dp)
-                                .testTag("back_to_niyyat_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                tint = colors.accentTurquoise,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.btn_back_to_niyyat),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.inkPrimary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Quick Segmented View Switcher: [شعر و تفسیر] | [تفسیر فال] | [متن غزل]
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.elevatedSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            FalContentViewMode.entries.forEach { mode ->
-                                val selected = viewMode == mode
-                                val pillBg by animateColorAsState(
-                                    targetValue = if (selected) colors.cardSurface else Color.Transparent,
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    label = "mode_pill_bg"
-                                )
-                                val textTint by animateColorAsState(
-                                    targetValue = if (selected) colors.accentTurquoise else colors.inkSecondary,
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    label = "mode_pill_tint"
-                                )
-                                val icon = when (mode) {
-                                    FalContentViewMode.COMBINED -> Icons.Outlined.ViewAgenda
-                                    FalContentViewMode.TAFSIR_ONLY -> Icons.Outlined.AutoAwesome
-                                    FalContentViewMode.POEM_ONLY -> Icons.Outlined.MenuBook
-                                }
-
-                                Surface(
-                                    onClick = { viewMode = mode },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = pillBg,
-                                    border = if (selected) BorderStroke(1.dp, colors.hairlineBorder) else null,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("view_mode_${mode.id}")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 6.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = null,
-                                            tint = textTint,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = mode.labelFa,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = textTint,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 2. Main Content Area (Zero SubcomposeLayout overhead + derivedStateOf layout flags)
-            val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-            val isDualColumn by androidx.compose.runtime.remember(screenWidthDp, viewMode) {
-                androidx.compose.runtime.derivedStateOf {
-                    screenWidthDp >= 700 && viewMode == FalContentViewMode.COMBINED
-                }
-            }
-            val isWideCouplets by androidx.compose.runtime.remember(screenWidthDp) {
-                androidx.compose.runtime.derivedStateOf { screenWidthDp >= 520 }
+            item(key = "fal_header", contentType = "fal_header") {
+                FalHeaderCard(
+                    ghazal = ghazal,
+                    isBookmarked = isBookmarked,
+                    viewMode = viewMode,
+                    onPrevGhazal = onPrevGhazal,
+                    onNextGhazal = onNextGhazal,
+                    onToggleBookmark = onToggleBookmark,
+                    onRedrawFal = onRedrawFal,
+                    onReturnToNiyyat = onReturnToNiyyat,
+                    onSelectViewMode = { viewMode = it }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             if (isDualColumn) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column(
-                        modifier = Modifier.weight(0.95f),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                item(key = "dual_column_content", contentType = "dual_column") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
+                        Column(
+                            modifier = Modifier.weight(0.95f),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CompactTafsirCard(
+                                ghazal = ghazal,
+                                onCopyTafsir = onCopyTafsirAction,
+                                onShareTafsir = onShareTafsirAction
+                            )
+                        }
+
+                        Box(modifier = Modifier.weight(1.05f)) {
+                            CompactPoemCardFull(
+                                ghazal = ghazal,
+                                isWideCouplets = true,
+                                onCopyPoem = onCopyPoemAction,
+                                onSharePoem = onSharePoemAction
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            } else {
+                if (viewMode == FalContentViewMode.COMBINED || viewMode == FalContentViewMode.TAFSIR_ONLY) {
+                    item(key = "tafsir_card", contentType = "tafsir_card") {
                         CompactTafsirCard(
                             ghazal = ghazal,
                             onCopyTafsir = onCopyTafsirAction,
                             onShareTafsir = onShareTafsirAction
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
+                }
 
-                    Box(modifier = Modifier.weight(1.05f)) {
-                        CompactPoemCard(
-                            ghazal = ghazal,
-                            isWideCouplets = true,
+                if (viewMode == FalContentViewMode.COMBINED || viewMode == FalContentViewMode.POEM_ONLY) {
+                    item(key = "poem_header", contentType = "poem_header") {
+                        PoemCardHeader(
                             onCopyPoem = onCopyPoemAction,
                             onSharePoem = onSharePoemAction
+                        )
+                    }
+
+                    val lastIndex = ghazal.couplets.lastIndex
+                    itemsIndexed(
+                        items = ghazal.couplets,
+                        key = { index, _ -> "couplet_${ghazal.id}_$index" },
+                        contentType = { _, _ -> "couplet_row" }
+                    ) { index, couplet ->
+                        LazyCoupletItem(
+                            index = index + 1,
+                            couplet = couplet,
+                            isLast = index == lastIndex,
+                            isWideCouplets = isWideCouplets
+                        )
+                    }
+
+                    item(key = "poem_footer_spacer", contentType = "spacer") {
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                }
+            }
+
+            item(key = "full_actions_bar", contentType = "full_actions_bar") {
+                FullFalActionsBar(
+                    onCopyFull = onCopyFullFalAction,
+                    onShareFull = onShareFullFalAction
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FalHeaderCard(
+    ghazal: Ghazal,
+    isBookmarked: Boolean,
+    viewMode: FalContentViewMode,
+    onPrevGhazal: () -> Unit,
+    onNextGhazal: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onRedrawFal: () -> Unit,
+    onReturnToNiyyat: () -> Unit,
+    onSelectViewMode: (FalContentViewMode) -> Unit
+) {
+    val colors = LocalEditorialColors.current
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = colors.cardSurface,
+        border = BorderStroke(1.dp, colors.hairlineBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = onPrevGhazal,
+                    shape = CircleShape,
+                    color = colors.elevatedSurface,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .testTag("prev_ghazal_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.prev_ghazal),
+                            tint = colors.inkPrimary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (viewMode == FalContentViewMode.TAFSIR_ONLY) {
-                        CompactTafsirCard(
-                            ghazal = ghazal,
-                            onCopyTafsir = onCopyTafsirAction,
-                            onShareTafsir = onShareTafsirAction
-                        )
-                    } else if (viewMode == FalContentViewMode.POEM_ONLY) {
-                        CompactPoemCard(
-                            ghazal = ghazal,
-                            isWideCouplets = isWideCouplets,
-                            onCopyPoem = onCopyPoemAction,
-                            onSharePoem = onSharePoemAction
-                        )
-                    } else {
-                        CompactTafsirCard(
-                            ghazal = ghazal,
-                            onCopyTafsir = onCopyTafsirAction,
-                            onShareTafsir = onShareTafsirAction
-                        )
 
-                        CompactPoemCard(
-                            ghazal = ghazal,
-                            isWideCouplets = isWideCouplets,
-                            onCopyPoem = onCopyPoemAction,
-                            onSharePoem = onSharePoemAction
-                        )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = ghazal.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.inkPrimary,
+                        maxLines = 1,
+                        modifier = Modifier.testTag("ghazal_title_text")
+                    )
+                    Text(
+                        text = "${ghazal.coupletsCountFa} ${stringResource(R.string.couplets_count_suffix)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.accentTurquoise
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        onClick = onToggleBookmark,
+                        shape = CircleShape,
+                        color = if (isBookmarked) colors.accentTurquoiseSoft else colors.elevatedSurface,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("bookmark_toggle_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                contentDescription = stringResource(R.string.bookmark_toggle),
+                                tint = if (isBookmarked) colors.accentTurquoise else colors.inkPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onNextGhazal,
+                        shape = CircleShape,
+                        color = colors.elevatedSurface,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("next_ghazal_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                contentDescription = stringResource(R.string.next_ghazal),
+                                tint = colors.inkPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 3. Compact Single-Row Full Fal Copy/Share Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onRedrawFal,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accentTurquoise,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .testTag("redraw_fal_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.btn_redraw_fal),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onReturnToNiyyat,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.hairlineBorder),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                    modifier = Modifier
+                        .weight(1.15f)
+                        .height(42.dp)
+                        .testTag("back_to_niyyat_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = colors.accentTurquoise,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.btn_back_to_niyyat),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.inkPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.accentTurquoiseSoft,
-                border = BorderStroke(1.dp, colors.accentTurquoise.copy(alpha = 0.28f)),
+                shape = RoundedCornerShape(16.dp),
+                color = colors.elevatedSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Button(
-                        onClick = onCopyFullFalAction,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.accentTurquoise,
-                            contentColor = Color.White
-                        ),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 12.dp,
-                            vertical = 10.dp
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("copy_full_fal_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.copy_full_fal),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onShareFullFalAction,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, colors.accentTurquoise),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 12.dp,
-                            vertical = 10.dp
-                        ),
-                        modifier = Modifier
-                            .weight(0.85f)
-                            .testTag("share_full_fal_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Share,
-                            contentDescription = null,
-                            tint = colors.accentTurquoise,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.share_full_fal),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.inkPrimary,
-                            maxLines = 1
+                    FalContentViewMode.entries.forEach { mode ->
+                        val selected = viewMode == mode
+                        val onSelectMode = remember(mode, onSelectViewMode) {
+                            { onSelectViewMode(mode) }
+                        }
+                        ModeSwitcherTab(
+                            mode = mode,
+                            selected = selected,
+                            onClick = onSelectMode,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
+        }
+    }
+}
 
-            // Bottom clearance for Floating Dock
-            Spacer(modifier = Modifier.height(100.dp))
+@Composable
+private fun ModeSwitcherTab(
+    mode: FalContentViewMode,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalEditorialColors.current
+    val pillBgState = animateColorAsState(
+        targetValue = if (selected) colors.cardSurface else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "mode_pill_bg"
+    )
+    val textTintState = animateColorAsState(
+        targetValue = if (selected) colors.accentTurquoise else colors.inkSecondary,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "mode_pill_tint"
+    )
+    val icon = when (mode) {
+        FalContentViewMode.COMBINED -> Icons.Outlined.ViewAgenda
+        FalContentViewMode.TAFSIR_ONLY -> Icons.Outlined.AutoAwesome
+        FalContentViewMode.POEM_ONLY -> Icons.AutoMirrored.Outlined.MenuBook
+    }
+    val painter = rememberVectorPainter(icon)
+    val baseStyle = MaterialTheme.typography.labelLarge
+    val textStyle = remember(baseStyle, selected) {
+        baseStyle.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+    }
+    val tintProducer = remember(textTintState) {
+        ColorProducer { textTintState.value }
+    }
+    val density = LocalDensity.current
+    val cornerPx = remember(density) { with(density) { 12.dp.toPx() } }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .drawBehind {
+                val bg = pillBgState.value
+                if (bg.alpha > 0f) {
+                    drawRoundRect(
+                        color = bg,
+                        cornerRadius = CornerRadius(cornerPx, cornerPx)
+                    )
+                }
+            }
+            .then(
+                if (selected) {
+                    Modifier.border(1.dp, colors.hairlineBorder, RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 7.dp, horizontal = 6.dp)
+            .testTag("view_mode_${mode.id}"),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Canvas(modifier = Modifier.size(15.dp)) {
+                with(painter) {
+                    draw(
+                        size = size,
+                        colorFilter = ColorFilter.tint(textTintState.value)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(5.dp))
+            BasicText(
+                text = mode.labelFa,
+                style = textStyle,
+                color = tintProducer,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun PoemCardHeader(
+    onCopyPoem: () -> Unit,
+    onSharePoem: () -> Unit
+) {
+    val colors = LocalEditorialColors.current
+    val shape = remember { RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) }
+
+    Surface(
+        shape = shape,
+        color = colors.cardSurface,
+        border = BorderStroke(1.dp, colors.hairlineBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("poem_couplets_container")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.elevatedSurface,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+                            contentDescription = null,
+                            tint = colors.accentGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.section_poem_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.inkPrimary
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CompactInlineActionPill(
+                    label = stringResource(R.string.copy_poem),
+                    icon = Icons.Outlined.ContentCopy,
+                    testTag = "copy_poem_button",
+                    onClick = onCopyPoem
+                )
+                CompactInlineActionPill(
+                    label = "اشتراک",
+                    icon = Icons.Outlined.Share,
+                    testTag = "share_poem_button",
+                    onClick = onSharePoem
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LazyCoupletItem(
+    index: Int,
+    couplet: Couplet,
+    isLast: Boolean,
+    isWideCouplets: Boolean
+) {
+    val colors = LocalEditorialColors.current
+    val shape = remember(isLast) {
+        if (isLast) {
+            RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+        } else {
+            RoundedCornerShape(0.dp)
+        }
+    }
+
+    Surface(
+        shape = shape,
+        color = colors.cardSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val strokePx = 1.dp.toPx()
+                drawLine(
+                    color = colors.hairlineBorder,
+                    start = Offset(0f, 0f),
+                    end = Offset(0f, size.height),
+                    strokeWidth = strokePx
+                )
+                drawLine(
+                    color = colors.hairlineBorder,
+                    start = Offset(size.width, 0f),
+                    end = Offset(size.width, size.height),
+                    strokeWidth = strokePx
+                )
+                if (isLast) {
+                    drawLine(
+                        color = colors.hairlineBorder,
+                        start = Offset(0f, size.height),
+                        end = Offset(size.width, size.height),
+                        strokeWidth = strokePx
+                    )
+                }
+            }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = colors.elevatedSurface,
+                        shape = if (isLast) {
+                            RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
+                        } else {
+                            RoundedCornerShape(0.dp)
+                        }
+                    )
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
+            ) {
+                CompactCoupletRow(
+                    index = index,
+                    couplet = couplet,
+                    isWideLayout = isWideCouplets
+                )
+            }
+            if (!isLast) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.75.dp)
+                        .background(colors.hairlineBorder)
+                )
+            } else {
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullFalActionsBar(
+    onCopyFull: () -> Unit,
+    onShareFull: () -> Unit
+) {
+    val colors = LocalEditorialColors.current
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = colors.accentTurquoiseSoft,
+        border = BorderStroke(1.dp, colors.accentTurquoise.copy(alpha = 0.28f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onCopyFull,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accentTurquoise,
+                    contentColor = Color.White
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("copy_full_fal_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.copy_full_fal),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1
+                )
+            }
+
+            OutlinedButton(
+                onClick = onShareFull,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.accentTurquoise),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(0.85f)
+                    .testTag("share_full_fal_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Share,
+                    contentDescription = null,
+                    tint = colors.accentTurquoise,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.share_full_fal),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.inkPrimary,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -1061,7 +1299,6 @@ private fun CompactTafsirCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // Header row with title + inline compact copy/share chips
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1092,7 +1329,6 @@ private fun CompactTafsirCard(
                     )
                 }
 
-                // Inline Compact Copy & Share Pills for Tafsir
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CompactInlineActionPill(
                         label = stringResource(R.string.copy_tafsir),
@@ -1132,7 +1368,7 @@ private fun CompactTafsirCard(
 }
 
 @Composable
-private fun CompactPoemCard(
+private fun CompactPoemCardFull(
     ghazal: Ghazal,
     isWideCouplets: Boolean,
     onCopyPoem: () -> Unit,
@@ -1151,7 +1387,6 @@ private fun CompactPoemCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // Header row with title + inline compact copy/share chips
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1168,7 +1403,7 @@ private fun CompactPoemCard(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Outlined.MenuBook,
+                                imageVector = Icons.AutoMirrored.Outlined.MenuBook,
                                 contentDescription = null,
                                 tint = colors.accentGold,
                                 modifier = Modifier.size(16.dp)
@@ -1201,7 +1436,6 @@ private fun CompactPoemCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Unified Continuous Book-Page Sheet for Couplets (saves 55% vertical height!)
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = colors.elevatedSurface,
@@ -1221,10 +1455,12 @@ private fun CompactPoemCard(
                             isWideLayout = isWideCouplets
                         )
                         if (index < ghazal.couplets.lastIndex) {
-                            HorizontalDivider(
-                                thickness = 0.75.dp,
-                                color = colors.hairlineBorder,
-                                modifier = Modifier.padding(vertical = 7.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 7.dp)
+                                    .height(0.75.dp)
+                                    .background(colors.hairlineBorder)
                             )
                         }
                     }
@@ -1241,12 +1477,11 @@ private fun CompactCoupletRow(
     isWideLayout: Boolean
 ) {
     val colors = LocalEditorialColors.current
-    val indexFa = androidx.compose.runtime.remember(index) {
+    val indexFa = remember(index) {
         PersianNumerals.toPersian(index)
     }
 
     if (isWideLayout) {
-        // Side-by-side hemistichs on wide phones/tablets
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1279,7 +1514,6 @@ private fun CompactCoupletRow(
             )
         }
     } else {
-        // Ultra-compact staggered couplet for standard mobile screens
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1320,7 +1554,7 @@ private fun CompactCoupletRow(
 @Composable
 private fun CompactInlineActionPill(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     testTag: String,
     onClick: () -> Unit
 ) {

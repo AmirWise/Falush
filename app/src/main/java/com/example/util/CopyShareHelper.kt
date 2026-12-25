@@ -1,5 +1,6 @@
 package com.example.util
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -29,7 +30,9 @@ object CopyShareHelper {
                 putExtra(Intent.EXTRA_TEXT, text)
             }
             val chooser = Intent.createChooser(sendIntent, subject).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
             context.startActivity(chooser)
             true

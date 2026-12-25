@@ -2,14 +2,15 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,24 +27,24 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -59,24 +60,35 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -91,8 +103,6 @@ import kotlin.math.roundToInt
 
 @Composable
 fun EditorialTopBar(
-    selectedFont: PersianFontOption,
-    selectedPalette: ColorPaletteTheme,
     onOpenTypographySheet: () -> Unit,
     onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier
@@ -103,7 +113,6 @@ fun EditorialTopBar(
         color = colors.paperBackground,
         modifier = modifier
             .fillMaxWidth()
-            // Explicitly respect statusBar / camera cutout insets so top bar NEVER overlaps status bar icons
             .windowInsetsPadding(WindowInsets.statusBars)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -119,7 +128,6 @@ fun EditorialTopBar(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    // Falush Custom Brand Logo Badge
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = Color(0xFF0E0B0B),
@@ -174,7 +182,6 @@ fun EditorialTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Settings Pill Button ("تنظیمات")
                     Surface(
                         shape = CircleShape,
                         color = colors.cardSurface,
@@ -205,7 +212,6 @@ fun EditorialTopBar(
                         }
                     }
 
-                    // Quick Dark/Light Pill Toggle
                     Surface(
                         shape = CircleShape,
                         color = colors.cardSurface,
@@ -242,7 +248,7 @@ fun FloatingBottomDock(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalEditorialColors.current
-    val animatedTabIndexState = androidx.compose.animation.core.animateFloatAsState(
+    val animatedTabIndexState = animateFloatAsState(
         targetValue = activeTab.ordinal.toFloat(),
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -251,10 +257,10 @@ fun FloatingBottomDock(
         label = "dock_sliding_pill_index"
     )
 
-    val onClickNiyyat = androidx.compose.runtime.remember(onSelectTab) { { onSelectTab(AppTab.NIYYAT) } }
-    val onClickDivan = androidx.compose.runtime.remember(onSelectTab) { { onSelectTab(AppTab.DIVAN) } }
-    val onClickRecent = androidx.compose.runtime.remember(onSelectTab) { { onSelectTab(AppTab.RECENT_FALS) } }
-    val onClickBookmarks = androidx.compose.runtime.remember(onSelectTab) { { onSelectTab(AppTab.BOOKMARKS) } }
+    val onClickNiyyat = remember(onSelectTab) { { onSelectTab(AppTab.NIYYAT) } }
+    val onClickDivan = remember(onSelectTab) { { onSelectTab(AppTab.DIVAN) } }
+    val onClickRecent = remember(onSelectTab) { { onSelectTab(AppTab.RECENT_FALS) } }
+    val onClickBookmarks = remember(onSelectTab) { { onSelectTab(AppTab.BOOKMARKS) } }
 
     Box(
         modifier = modifier
@@ -267,7 +273,7 @@ fun FloatingBottomDock(
             shape = RoundedCornerShape(28.dp),
             color = colors.dockSurface,
             border = BorderStroke(1.dp, colors.hairlineBorder),
-            shadowElevation = if (colors.isDark) 8.dp else 4.dp,
+            shadowElevation = if (colors.isDark) 6.dp else 3.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
@@ -281,7 +287,7 @@ fun FloatingBottomDock(
                         val gapPx = 4.dp.toPx()
                         val pillWidth = ((size.width - gapPx * 3f) / 4f).coerceAtLeast(0f)
                         val idx = animatedTabIndexState.value
-                        val visualIndex = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) {
+                        val visualIndex = if (layoutDirection == LayoutDirection.Rtl) {
                             3f - idx
                         } else {
                             idx
@@ -291,8 +297,8 @@ fun FloatingBottomDock(
                         drawRoundRect(
                             color = colors.accentTurquoise,
                             topLeft = Offset(pillX, 0f),
-                            size = androidx.compose.ui.geometry.Size(pillWidth, size.height),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerPx, cornerPx)
+                            size = Size(pillWidth, size.height),
+                            cornerRadius = CornerRadius(cornerPx, cornerPx)
                         )
                     },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -311,8 +317,8 @@ fun FloatingBottomDock(
                 DockTabPill(
                     selected = activeTab == AppTab.DIVAN,
                     label = stringResource(R.string.tab_divan),
-                    selectedIcon = Icons.Filled.MenuBook,
-                    unselectedIcon = Icons.Outlined.MenuBook,
+                    selectedIcon = Icons.AutoMirrored.Filled.MenuBook,
+                    unselectedIcon = Icons.AutoMirrored.Outlined.MenuBook,
                     onClick = onClickDivan,
                     testTag = "nav_tab_divan",
                     modifier = Modifier.weight(1f)
@@ -346,19 +352,20 @@ fun FloatingBottomDock(
 private fun DockTabPill(
     selected: Boolean,
     label: String,
-    selectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
-    unselectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    selectedIcon: ImageVector,
+    unselectedIcon: ImageVector,
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalEditorialColors.current
-    val contentTint by animateColorAsState(
+    // Read animated color & scale in Draw/Layer phase to avoid per-frame recompositions
+    val contentTintState = animateColorAsState(
         targetValue = if (selected) Color.White else colors.inkSecondary,
-        animationSpec = androidx.compose.animation.core.tween(160),
+        animationSpec = tween(160),
         label = "dock_pill_tint"
     )
-    val iconScaleState = androidx.compose.animation.core.animateFloatAsState(
+    val iconScaleState = animateFloatAsState(
         targetValue = if (selected) 1.12f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -366,6 +373,14 @@ private fun DockTabPill(
         ),
         label = "dock_icon_scale"
     )
+    val painter = rememberVectorPainter(if (selected) selectedIcon else unselectedIcon)
+    val labelBaseStyle = MaterialTheme.typography.labelMedium
+    val labelStyle = remember(labelBaseStyle, selected) {
+        labelBaseStyle.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+    }
+    val tintProducer = remember(contentTintState) {
+        ColorProducer { contentTintState.value }
+    }
 
     Box(
         modifier = modifier
@@ -380,10 +395,7 @@ private fun DockTabPill(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = if (selected) selectedIcon else unselectedIcon,
-                contentDescription = label,
-                tint = contentTint,
+            Canvas(
                 modifier = Modifier
                     .size(20.dp)
                     .graphicsLayer {
@@ -391,13 +403,19 @@ private fun DockTabPill(
                         scaleX = s
                         scaleY = s
                     }
-            )
+            ) {
+                with(painter) {
+                    draw(
+                        size = size,
+                        colorFilter = ColorFilter.tint(contentTintState.value)
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(3.dp))
-            Text(
+            BasicText(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = contentTint,
+                style = labelStyle,
+                color = tintProducer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -411,7 +429,10 @@ fun PersianOrnamentDivider(
 ) {
     val colors = LocalEditorialColors.current
     val gold = colors.accentGold
+    val goldSoft = remember(gold) { gold.copy(alpha = 0.55f) }
     val hairline = colors.hairlineBorder
+    val density = LocalDensity.current
+    val ringStroke = remember(density) { Stroke(width = with(density) { 1.2.dp.toPx() }) }
 
     Box(
         modifier = modifier
@@ -442,7 +463,7 @@ fun PersianOrnamentDivider(
                 color = gold,
                 radius = r,
                 center = Offset(midX, midY),
-                style = Stroke(width = 1.2.dp.toPx())
+                style = ringStroke
             )
             drawCircle(
                 color = gold,
@@ -450,12 +471,12 @@ fun PersianOrnamentDivider(
                 center = Offset(midX, midY)
             )
             drawCircle(
-                color = gold.copy(alpha = 0.55f),
+                color = goldSoft,
                 radius = 2.dp.toPx(),
                 center = Offset(midX - 13.dp.toPx(), midY)
             )
             drawCircle(
-                color = gold.copy(alpha = 0.55f),
+                color = goldSoft,
                 radius = 2.dp.toPx(),
                 center = Offset(midX + 13.dp.toPx(), midY)
             )
@@ -478,6 +499,19 @@ fun TypographyAndThemeSheet(
 ) {
     val colors = LocalEditorialColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+
+    // Preload Compose FontFamily cache asynchronously when sheet opens to smooth preview scrolling
+    LaunchedEffect(fontFamilyResolver) {
+        for (option in PersianFontOption.entries) {
+            runCatching {
+                fontFamilyResolver.preload(option.toFontFamily())
+            }
+        }
+    }
+
+    // Keep slider dragging local so global MaterialTheme.typography only rebuilds once settled
+    var sliderScale by remember(fontScale) { mutableFloatStateOf(fontScale) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -486,7 +520,7 @@ fun TypographyAndThemeSheet(
         containerColor = colors.paperBackground,
         contentColor = colors.inkPrimary
     ) {
-        androidx.compose.foundation.lazy.LazyColumn(
+        LazyColumn(
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
@@ -511,7 +545,7 @@ fun TypographyAndThemeSheet(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // 1. Color Palette Selector (۵ پالت رنگی مدرن)
+                    // 1. Color Palette Selector
                     Text(
                         text = "پالت رنگی برنامه",
                         style = MaterialTheme.typography.titleMedium,
@@ -527,6 +561,9 @@ fun TypographyAndThemeSheet(
                     ) {
                         items(ColorPaletteTheme.entries, key = { it.id }) { palette ->
                             val isSelected = palette == selectedPalette
+                            val onPaletteClick = remember(palette, onSelectPalette) {
+                                { onSelectPalette(palette) }
+                            }
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = if (isSelected) colors.accentTurquoiseSoft else colors.cardSurface,
@@ -537,7 +574,7 @@ fun TypographyAndThemeSheet(
                                 modifier = Modifier
                                     .width(152.dp)
                                     .clip(RoundedCornerShape(20.dp))
-                                    .clickable { onSelectPalette(palette) }
+                                    .clickable(onClick = onPaletteClick)
                                     .testTag("palette_option_${palette.id}")
                             ) {
                                 Column(
@@ -628,6 +665,9 @@ fun TypographyAndThemeSheet(
                         ) {
                             ThemeMode.entries.forEach { mode ->
                                 val isSelected = mode == themeMode
+                                val onModeClick = remember(mode, onSelectThemeMode) {
+                                    { onSelectThemeMode(mode) }
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(15.dp),
                                     color = if (isSelected) colors.accentTurquoise else Color.Transparent,
@@ -635,7 +675,7 @@ fun TypographyAndThemeSheet(
                                         .weight(1f)
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(15.dp))
-                                        .clickable { onSelectThemeMode(mode) }
+                                        .clickable(onClick = onModeClick)
                                         .testTag("theme_mode_${mode.id}")
                                 ) {
                                     Box(
@@ -656,9 +696,9 @@ fun TypographyAndThemeSheet(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // 3. Font Scale Slider
-                    val percentageFa = androidx.compose.runtime.remember(fontScale) {
-                        PersianNumerals.toPersian(((fontScale * 100).roundToInt()))
+                    // 3. Font Scale Slider (smooth local drag; commits on release)
+                    val percentageFa = remember(sliderScale) {
+                        PersianNumerals.toPersian((sliderScale * 100).roundToInt())
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -685,8 +725,9 @@ fun TypographyAndThemeSheet(
                         }
                     }
                     Slider(
-                        value = fontScale,
-                        onValueChange = onChangeFontScale,
+                        value = sliderScale,
+                        onValueChange = { sliderScale = it },
+                        onValueChangeFinished = { onChangeFontScale(sliderScale) },
                         valueRange = 0.85f..1.35f,
                         steps = 4,
                         colors = SliderDefaults.colors(
@@ -735,11 +776,11 @@ fun TypographyAndThemeSheet(
                 contentType = { "font_preview_card" }
             ) { fontOption ->
                 val selected = fontOption == selectedFont
-                val optionFontFamily = androidx.compose.runtime.remember(fontOption) {
+                val optionFontFamily = remember(fontOption) {
                     fontOption.toFontFamily()
                 }
-                val titleTextStyle = androidx.compose.runtime.remember(fontOption, colors.inkPrimary) {
-                    androidx.compose.ui.text.TextStyle(
+                val titleTextStyle = remember(fontOption, colors.inkPrimary) {
+                    TextStyle(
                         fontFamily = optionFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
@@ -747,16 +788,16 @@ fun TypographyAndThemeSheet(
                         color = colors.inkPrimary
                     )
                 }
-                val previewTextStyle = androidx.compose.runtime.remember(fontOption, colors.accentTurquoise) {
-                    androidx.compose.ui.text.TextStyle(
+                val previewTextStyle = remember(fontOption, colors.accentTurquoise, sliderScale) {
+                    TextStyle(
                         fontFamily = optionFontFamily,
                         fontWeight = FontWeight.Normal,
-                        fontSize = 15.sp,
-                        lineHeight = (26 * fontOption.lineHeightMultiplier).sp,
+                        fontSize = (15 * sliderScale).sp,
+                        lineHeight = (26 * sliderScale * fontOption.lineHeightMultiplier).sp,
                         color = colors.accentTurquoise
                     )
                 }
-                val onSelectThisFont = androidx.compose.runtime.remember(fontOption, onSelectFont) {
+                val onSelectThisFont = remember(fontOption, onSelectFont) {
                     { onSelectFont(fontOption) }
                 }
 

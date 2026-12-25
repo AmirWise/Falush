@@ -1,0 +1,31 @@
+# ART Baseline Profile for Falush (فالش / فالوش)
+# Covers cold startup, SQLite repository, preferences, Compose UI, and Persian typography paths.
+Lcom/example/MainActivity;
+Lcom/example/MainActivityKt;
+Lcom/example/data/HafezRepository;
+Lcom/example/data/HafezRepository$Companion;
+Lcom/example/data/UserPreferencesRepository;
+Lcom/example/data/UserSettings;
+Lcom/example/model/Couplet;
+Lcom/example/model/Ghazal;
+Lcom/example/model/GhazalSummary;
+Lcom/example/util/PersianNumerals;
+Lcom/example/util/CopyShareHelper;
+Lcom/example/viewmodel/AppTab;
+Lcom/example/viewmodel/FaleHafezViewModel;
+Lcom/example/viewmodel/ThemeUiState;
+Lcom/example/viewmodel/AppChromeUiState;
+Lcom/example/viewmodel/NiyyatUiState;
+Lcom/example/viewmodel/DivanUiState;
+Lcom/example/viewmodel/RecentFalsUiState;
+Lcom/example/viewmodel/BookmarksUiState;
+Lcom/example/viewmodel/ToastEvent;
+Lcom/example/ui/theme/ColorPaletteTheme;
+Lcom/example/ui/theme/ThemeMode;
+Lcom/example/ui/theme/EditorialExtendedColors;
+Lcom/example/ui/theme/ThemeKt;
+Lcom/example/ui/theme/PersianFontOption;
+Lcom/example/ui/theme/TypeKt;
+Lcom/example/ui/components/EditorialComponentsKt;
+Lcom/example/ui/screens/NiyyatAndFalScreenKt;
+Lcom/example/ui/screens/DivanBrowserScreenKt;
