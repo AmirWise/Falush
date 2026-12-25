@@ -552,16 +552,20 @@ fun TypographyAndThemeSheet(
     val sheetBorderColor = if (colors.isLiquidGlass) colors.glassHighlightBorder else colors.hairlineBorder
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (colors.isDark) 0.62f else 0.42f))
-            .clickable(
-                interactionSource = scrimInteraction,
-                indication = null,
-                onClick = onDismiss
-            ),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Color.Black.copy(alpha = if (colors.isDark) 0.62f else 0.42f))
+                .clickable(
+                    interactionSource = scrimInteraction,
+                    indication = null,
+                    onClick = onDismiss
+                )
+        )
+
         Surface(
             shape = sheetShape,
             color = sheetBg,
@@ -570,18 +574,23 @@ fun TypographyAndThemeSheet(
                 .fillMaxWidth()
                 .widthIn(max = 600.dp)
                 .heightIn(max = screenHeightDp * 0.88f)
-                .clickable(
-                    interactionSource = sheetInteraction,
-                    indication = null,
-                    onClick = {}
-                )
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-            ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clickable(
+                            interactionSource = sheetInteraction,
+                            indication = null,
+                            onClick = {}
+                        )
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                ) {
                 // Sheet drag indicator + header close button
                 Box(
                     modifier = Modifier
@@ -1040,6 +1049,7 @@ fun TypographyAndThemeSheet(
                 }
             }
         }
+            }
             }
         }
     }
