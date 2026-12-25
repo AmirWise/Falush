@@ -108,12 +108,13 @@ import com.example.model.Couplet
 import com.example.model.Ghazal
 import com.example.model.GhazalSummary
 import com.example.ui.theme.LocalEditorialColors
+import com.example.ui.theme.springPressScale
 import com.example.util.CopyShareHelper
 import com.example.util.PersianNumerals
 import kotlinx.coroutines.launch
 
 private val FastSmoothEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
-private const val HOLD_DRAW_DURATION_MS = 850
+private const val HOLD_DRAW_DURATION_MS = 1350
 
 private enum class FalContentViewMode(val id: String, val labelFa: String) {
     COMBINED("combined", "شعر و تفسیر"),
@@ -190,7 +191,7 @@ private fun NiyyatLandingView(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.paperBackground),
+            .background(if (colors.isLiquidGlass) Color.Transparent else colors.paperBackground),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -203,8 +204,11 @@ private fun NiyyatLandingView(
         ) {
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = colors.cardSurface,
-                border = BorderStroke(1.dp, colors.hairlineBorder),
+                color = if (colors.isLiquidGlass) colors.glassSurface else colors.cardSurface,
+                border = BorderStroke(
+                    1.dp,
+                    if (colors.isLiquidGlass) colors.glassHighlightBorder else colors.hairlineBorder
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 14.dp)
@@ -391,6 +395,7 @@ private fun HoldToDrawFalButton(
         modifier = modifier
             .fillMaxWidth()
             .height(88.dp)
+            .springPressScale(pressed = isHolding, pressedScale = 0.968f)
             .semantics { role = Role.Button }
             .pointerInput(onDrawComplete) {
                 awaitEachGesture {
@@ -665,7 +670,7 @@ private fun FalReadingEditorialView(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.paperBackground),
+            .background(if (colors.isLiquidGlass) Color.Transparent else colors.paperBackground),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -786,8 +791,11 @@ private fun FalHeaderCard(
 
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = colors.cardSurface,
-        border = BorderStroke(1.dp, colors.hairlineBorder),
+        color = if (colors.isLiquidGlass) colors.glassSurface else colors.cardSurface,
+        border = BorderStroke(
+            1.dp,
+            if (colors.isLiquidGlass) colors.glassHighlightBorder else colors.hairlineBorder
+        ),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1063,8 +1071,11 @@ private fun PoemCardHeader(
 
     Surface(
         shape = shape,
-        color = colors.cardSurface,
-        border = BorderStroke(1.dp, colors.hairlineBorder),
+        color = if (colors.isLiquidGlass) colors.glassSurface else colors.cardSurface,
+        border = BorderStroke(
+            1.dp,
+            if (colors.isLiquidGlass) colors.glassHighlightBorder else colors.hairlineBorder
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("poem_couplets_container")
@@ -1138,7 +1149,7 @@ private fun LazyCoupletItem(
 
     Surface(
         shape = shape,
-        color = colors.cardSurface,
+        color = if (colors.isLiquidGlass) colors.glassSurface else colors.cardSurface,
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
@@ -1288,8 +1299,11 @@ private fun CompactTafsirCard(
 
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = colors.cardSurface,
-        border = BorderStroke(1.5.dp, colors.accentTurquoise.copy(alpha = 0.35f)),
+        color = if (colors.isLiquidGlass) colors.glassSurface else colors.cardSurface,
+        border = BorderStroke(
+            1.5.dp,
+            colors.accentTurquoise.copy(alpha = if (colors.isLiquidGlass) 0.42f else 0.35f)
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("tafsir_section_card")

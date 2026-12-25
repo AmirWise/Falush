@@ -29,20 +29,23 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Build
-        run: gradle :app:assembleDebug
+      - name: Test & Benchmark
+        run: gradle :app:testDebugUnitTest --info
+
+      - name: Build Optimized APK
+        run: gradle :app:assembleFast
 
       - uses: actions/upload-artifact@v4
         with:
           name: falush-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/fast/*.apk
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="debug-build-${{ github.run_number }}"
-          APK_FILE=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          APK_FILE=$(ls app/build/outputs/apk/fast/*.apk | head -n 1)
           cp "$APK_FILE" falush-debug.apk
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" falush-debug.apk --repo "${{ github.repository }}" --clobber
@@ -50,7 +53,7 @@ jobs:
             gh release create "$TAG" falush-debug.apk \
               --repo "${{ github.repository }}" \
               --target "${{ github.sha }}" \
-              --title "Falush Debug APK (#${{ github.run_number }})" \
-              --notes "Debug APK built from commit ${GITHUB_SHA::7} on branch ${GITHUB_REF_NAME}." \
+              --title "Falush Optimized APK (#${{ github.run_number }})" \
+              --notes "R8-optimized, Liquid Glass default, updated 495 authentic tafsirs. Built from commit ${GITHUB_SHA::7} on branch ${GITHUB_REF_NAME}." \
               --prerelease
           fi

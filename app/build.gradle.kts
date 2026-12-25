@@ -54,6 +54,12 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
+    create("fast") {
+      initWith(getByName("release"))
+      // Non-debuggable R8-minified APK signed with debug.keystore for smooth device testing.
+      signingConfig = signingConfigs.getByName("debugConfig")
+      matchingFallbacks += listOf("release")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

@@ -26,7 +26,8 @@ class HafezRepository(context: Context) {
         private const val EXPECTED_GHAZAL_COUNT = 495
         private const val IO_BUFFER_BYTES = 16 * 1024
         private const val DB_ASSET_PATH = "data/falush_divan.db"
-        private const val DB_LOCAL_NAME = "falush_divan_v1.db"
+        private const val LEGACY_DB_LOCAL_NAME = "falush_divan_v1.db"
+        private const val DB_LOCAL_NAME = "falush_divan_v2.db"
         private const val MIN_VALID_DB_BYTES = 200_000L
 
         @Volatile
@@ -171,6 +172,9 @@ class HafezRepository(context: Context) {
         cachedDatabase?.takeIf { it.isOpen }?.let { return it }
         synchronized(dbOpenLock) {
             cachedDatabase?.takeIf { it.isOpen }?.let { return it }
+            // Remove legacy v1 DB so upgraded users receive the updated offline tafsir corpus.
+            File(appContext.noBackupFilesDir, LEGACY_DB_LOCAL_NAME).takeIf { it.exists() }?.delete()
+            File(appContext.noBackupFilesDir, "$LEGACY_DB_LOCAL_NAME.tmp").takeIf { it.exists() }?.delete()
             val targetFile = File(appContext.noBackupFilesDir, DB_LOCAL_NAME)
             if (!targetFile.exists() || targetFile.length() < MIN_VALID_DB_BYTES) {
                 targetFile.parentFile?.mkdirs()

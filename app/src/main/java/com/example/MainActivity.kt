@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -32,17 +33,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.Ghazal
 import com.example.ui.components.EditorialTopBar
@@ -54,9 +53,13 @@ import com.example.ui.screens.NiyyatAndFalScreen
 import com.example.ui.screens.RecentFalsScreen
 import com.example.ui.theme.ColorPaletteTheme
 import com.example.ui.theme.FaleHafezTheme
+import com.example.ui.theme.LiquidAmbientBackground
 import com.example.ui.theme.LocalEditorialColors
+import com.example.ui.theme.LocalLiquidBackdrop
 import com.example.ui.theme.PersianFontOption
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.liquidBackdropSource
+import com.example.ui.theme.rememberLiquidBackdropState
 import com.example.viewmodel.AppTab
 import com.example.viewmodel.FaleHafezUiState
 import com.example.viewmodel.FaleHafezViewModel
@@ -96,134 +99,154 @@ fun FaleHafezAppRoot(viewModel: FaleHafezViewModel) {
         themeMode = themeState.themeMode,
         colorPalette = themeState.colorPalette,
         selectedFont = themeState.selectedFont,
-        fontScale = themeState.fontScale
+        fontScale = themeState.fontScale,
+        isLiquidGlassEnabled = themeState.isLiquidGlassEnabled
     ) {
         val colors = LocalEditorialColors.current
+        val backdropState = rememberLiquidBackdropState(enabled = themeState.isLiquidGlassEnabled)
 
-        Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.paperBackground),
-            containerColor = colors.paperBackground,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            topBar = {
-                EditorialTopBar(
-                    onOpenTypographySheet = openTypographySheet,
-                    onToggleTheme = toggleTheme
-                )
-            }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                RetainedTabHost(
-                    activeTab = chromeState.activeTab,
-                    modifier = Modifier.fillMaxSize()
-                ) { tab, isActive ->
-                    when (tab) {
-                        AppTab.NIYYAT -> {
-                            val niyyat by viewModel.niyyatState.collectAsStateWithLifecycle()
-                            NiyyatAndFalScreen(
-                                currentFal = niyyat.currentFal,
-                                falDrawSequence = niyyat.falDrawSequence,
-                                recentSummaries = niyyat.recentSummaries,
-                                bookmarkedIds = niyyat.bookmarkedIds,
-                                isActiveTab = isActive,
-                                onDrawFal = viewModel::drawNewFal,
-                                onReturnToNiyyat = viewModel::returnToNiyyatLanding,
-                                onBackFromReader = viewModel::returnFromReaderBack,
-                                onSelectHistoryGhazalId = viewModel::openGhazalById,
-                                onNavigateAdjacent = viewModel::navigateAdjacentGhazal,
-                                onToggleBookmark = viewModel::toggleBookmark,
-                                onShowToast = viewModel::showToast
-                            )
+        CompositionLocalProvider(LocalLiquidBackdrop provides backdropState) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Scaffold(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.paperBackground),
+                    containerColor = colors.paperBackground,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    topBar = {
+                        EditorialTopBar(
+                            onOpenTypographySheet = openTypographySheet,
+                            onToggleTheme = toggleTheme
+                        )
+                    }
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .liquidBackdropSource(backdropState)
+                        ) {
+                            LiquidAmbientBackground(modifier = Modifier.fillMaxSize())
+
+                            RetainedTabHost(
+                                activeTab = chromeState.activeTab,
+                                modifier = Modifier.fillMaxSize()
+                            ) { tab, isActive ->
+                                when (tab) {
+                                    AppTab.NIYYAT -> {
+                                        val niyyat by viewModel.niyyatState.collectAsStateWithLifecycle()
+                                        NiyyatAndFalScreen(
+                                            currentFal = niyyat.currentFal,
+                                            falDrawSequence = niyyat.falDrawSequence,
+                                            recentSummaries = niyyat.recentSummaries,
+                                            bookmarkedIds = niyyat.bookmarkedIds,
+                                            isActiveTab = isActive,
+                                            onDrawFal = viewModel::drawNewFal,
+                                            onReturnToNiyyat = viewModel::returnToNiyyatLanding,
+                                            onBackFromReader = viewModel::returnFromReaderBack,
+                                            onSelectHistoryGhazalId = viewModel::openGhazalById,
+                                            onNavigateAdjacent = viewModel::navigateAdjacentGhazal,
+                                            onToggleBookmark = viewModel::toggleBookmark,
+                                            onShowToast = viewModel::showToast
+                                        )
+                                    }
+
+                                    AppTab.DIVAN -> {
+                                        val divan by viewModel.divanState.collectAsStateWithLifecycle()
+                                        val immediateSearchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+                                        DivanBrowserScreen(
+                                            isLoading = divan.isLoading,
+                                            hasError = divan.hasError,
+                                            allCount = divan.totalCount,
+                                            filteredSummaries = divan.filteredSummaries,
+                                            searchQuery = immediateSearchQuery,
+                                            appliedQuery = divan.appliedQuery,
+                                            bookmarkedIds = divan.bookmarkedIds,
+                                            isActiveTab = isActive,
+                                            onSearchQueryChange = viewModel::updateSearchQuery,
+                                            onSelectGhazalId = viewModel::openGhazalById,
+                                            onToggleBookmark = viewModel::toggleBookmark,
+                                            onRetryLoad = viewModel::retryLoad,
+                                            onBackToNiyyat = backToNiyyatTab
+                                        )
+                                    }
+
+                                    AppTab.RECENT_FALS -> {
+                                        val recent by viewModel.recentState.collectAsStateWithLifecycle()
+                                        RecentFalsScreen(
+                                            isLoading = recent.isLoading,
+                                            recentSummaries = recent.recentSummaries,
+                                            bookmarkedIds = recent.bookmarkedIds,
+                                            isActiveTab = isActive,
+                                            onSelectGhazalId = viewModel::openGhazalById,
+                                            onToggleBookmark = viewModel::toggleBookmark,
+                                            onClearRecent = viewModel::clearRecentFals,
+                                            onBackToNiyyat = backToNiyyatTab
+                                        )
+                                    }
+
+                                    AppTab.BOOKMARKS -> {
+                                        val bookmarks by viewModel.bookmarksState.collectAsStateWithLifecycle()
+                                        BookmarksScreen(
+                                            isLoading = bookmarks.isLoading,
+                                            bookmarkedSummaries = bookmarks.bookmarkedSummaries,
+                                            isActiveTab = isActive,
+                                            onSelectGhazalId = viewModel::openGhazalById,
+                                            onToggleBookmark = viewModel::toggleBookmark,
+                                            onBackToNiyyat = backToNiyyatTab
+                                        )
+                                    }
+                                }
+                            }
                         }
 
-                        AppTab.DIVAN -> {
-                            val divan by viewModel.divanState.collectAsStateWithLifecycle()
-                            val immediateSearchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
-                            DivanBrowserScreen(
-                                isLoading = divan.isLoading,
-                                hasError = divan.hasError,
-                                allCount = divan.totalCount,
-                                filteredSummaries = divan.filteredSummaries,
-                                searchQuery = immediateSearchQuery,
-                                appliedQuery = divan.appliedQuery,
-                                bookmarkedIds = divan.bookmarkedIds,
-                                isActiveTab = isActive,
-                                onSearchQueryChange = viewModel::updateSearchQuery,
-                                onSelectGhazalId = viewModel::openGhazalById,
-                                onToggleBookmark = viewModel::toggleBookmark,
-                                onRetryLoad = viewModel::retryLoad,
-                                onBackToNiyyat = backToNiyyatTab
-                            )
-                        }
+                        EditorialToastOverlay(
+                            toastEvent = chromeState.toastEvent,
+                            onClearToast = viewModel::clearToast,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 24.dp, vertical = 92.dp)
+                        )
 
-                        AppTab.RECENT_FALS -> {
-                            val recent by viewModel.recentState.collectAsStateWithLifecycle()
-                            RecentFalsScreen(
-                                isLoading = recent.isLoading,
-                                recentSummaries = recent.recentSummaries,
-                                bookmarkedIds = recent.bookmarkedIds,
-                                isActiveTab = isActive,
-                                onSelectGhazalId = viewModel::openGhazalById,
-                                onToggleBookmark = viewModel::toggleBookmark,
-                                onClearRecent = viewModel::clearRecentFals,
-                                onBackToNiyyat = backToNiyyatTab
-                            )
-                        }
-
-                        AppTab.BOOKMARKS -> {
-                            val bookmarks by viewModel.bookmarksState.collectAsStateWithLifecycle()
-                            BookmarksScreen(
-                                isLoading = bookmarks.isLoading,
-                                bookmarkedSummaries = bookmarks.bookmarkedSummaries,
-                                isActiveTab = isActive,
-                                onSelectGhazalId = viewModel::openGhazalById,
-                                onToggleBookmark = viewModel::toggleBookmark,
-                                onBackToNiyyat = backToNiyyatTab
-                            )
-                        }
+                        FloatingBottomDock(
+                            activeTab = chromeState.activeTab,
+                            onSelectTab = viewModel::selectTab,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
                     }
                 }
 
-                EditorialToastOverlay(
-                    toastEvent = chromeState.toastEvent,
-                    onClearToast = viewModel::clearToast,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 24.dp, vertical = 92.dp)
-                )
-
-                FloatingBottomDock(
-                    activeTab = chromeState.activeTab,
-                    onSelectTab = viewModel::selectTab,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
-            }
-
-            if (chromeState.isTypographySheetOpen) {
-                TypographyAndThemeSheet(
-                    selectedFont = themeState.selectedFont,
-                    selectedPalette = themeState.colorPalette,
-                    fontScale = themeState.fontScale,
-                    themeMode = themeState.themeMode,
-                    onSelectFont = viewModel::setSelectedFont,
-                    onSelectPalette = viewModel::setColorPalette,
-                    onChangeFontScale = viewModel::setFontScale,
-                    onSelectThemeMode = viewModel::setThemeMode,
-                    onDismiss = dismissTypographySheet
-                )
+                AnimatedVisibility(
+                    visible = chromeState.isTypographySheetOpen,
+                    enter = fadeIn(animationSpec = tween(160)),
+                    exit = fadeOut(animationSpec = tween(130))
+                ) {
+                    TypographyAndThemeSheet(
+                        selectedFont = themeState.selectedFont,
+                        selectedPalette = themeState.colorPalette,
+                        fontScale = themeState.fontScale,
+                        themeMode = themeState.themeMode,
+                        isLiquidGlassEnabled = themeState.isLiquidGlassEnabled,
+                        onSelectFont = viewModel::setSelectedFont,
+                        onSelectPalette = viewModel::setColorPalette,
+                        onChangeFontScale = viewModel::setFontScale,
+                        onSelectThemeMode = viewModel::setThemeMode,
+                        onToggleLiquidGlass = viewModel::setLiquidGlassEnabled,
+                        onDismiss = dismissTypographySheet
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Lazily composes each tab on first visit and retains its composition across switches,
- * avoiding Crossfade teardown/re-inflation of 495-item LazyColumns on every tab tap.
+ * Composes only the active tab while preserving each tab's saveable scroll and UI state,
+ * eliminating background layout/recomposition work on hidden 495-item LazyColumns.
  */
 @Composable
 private fun RetainedTabHost(
@@ -231,34 +254,11 @@ private fun RetainedTabHost(
     modifier: Modifier = Modifier,
     content: @Composable (tab: AppTab, isActive: Boolean) -> Unit
 ) {
-    val visitedTabs = remember { mutableStateMapOf<AppTab, Boolean>() }
-    if (visitedTabs[activeTab] != true) {
-        visitedTabs[activeTab] = true
-    }
     val saveableStateHolder = rememberSaveableStateHolder()
 
     Box(modifier = modifier) {
-        AppTab.entries.forEach { tab ->
-            if (visitedTabs[tab] == true) {
-                val isActive = tab == activeTab
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(if (isActive) 1f else 0f)
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            layout(placeable.width, placeable.height) {
-                                if (isActive) {
-                                    placeable.place(0, 0)
-                                }
-                            }
-                        }
-                ) {
-                    saveableStateHolder.SaveableStateProvider(key = tab.id) {
-                        content(tab, isActive)
-                    }
-                }
-            }
+        saveableStateHolder.SaveableStateProvider(key = activeTab.id) {
+            content(activeTab, true)
         }
     }
 }
@@ -413,6 +413,7 @@ fun FaleHafezAppContent(
                 selectedPalette = uiState.settings.colorPalette,
                 fontScale = uiState.settings.fontScale,
                 themeMode = uiState.settings.themeMode,
+                isLiquidGlassEnabled = uiState.settings.isLiquidGlassEnabled,
                 onSelectFont = onSelectFont,
                 onSelectPalette = onSelectPalette,
                 onChangeFontScale = onChangeFontScale,

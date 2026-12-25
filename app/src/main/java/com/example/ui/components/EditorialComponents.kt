@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,6 +12,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +21,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -42,25 +49,24 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -80,8 +86,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -93,12 +99,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.ColorPaletteTheme
+import com.example.ui.theme.LiquidGlassContainer
 import com.example.ui.theme.LocalEditorialColors
 import com.example.ui.theme.PersianFontOption
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.springPressScale
 import com.example.ui.theme.toFontFamily
 import com.example.util.PersianNumerals
 import com.example.viewmodel.AppTab
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -108,136 +117,145 @@ fun EditorialTopBar(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalEditorialColors.current
+    val settingsInteraction = remember { MutableInteractionSource() }
+    val settingsPressed by settingsInteraction.collectIsPressedAsState()
+    val themeInteraction = remember { MutableInteractionSource() }
+    val themePressed by themeInteraction.collectIsPressedAsState()
+    val pillBg = if (colors.isLiquidGlass) colors.glassSurface else colors.cardSurface
+    val pillBorder = if (colors.isLiquidGlass) colors.glassHighlightBorder else colors.hairlineBorder
 
-    Surface(
-        color = colors.paperBackground,
+    Column(
         modifier = modifier
             .fillMaxWidth()
+            .background(if (colors.isLiquidGlass) colors.paperBackground.copy(alpha = 0.88f) else colors.paperBackground)
             .windowInsetsPadding(WindowInsets.statusBars)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF0E0B0B),
+                    border = BorderStroke(1.dp, colors.accentGold.copy(alpha = 0.45f)),
+                    modifier = Modifier.size(44.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF0E0B0B),
-                        border = BorderStroke(1.dp, colors.accentGold.copy(alpha = 0.45f)),
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_falush_logo),
-                            contentDescription = stringResource(R.string.app_name),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.padding(2.dp)
-                        )
-                    }
-
-                    Column {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.inkPrimary
-                            )
-                            Surface(
-                                color = colors.accentTurquoiseSoft,
-                                shape = CircleShape
-                            ) {
-                                Text(
-                                    text = "آفلاین",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.accentTurquoise,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(R.string.app_subtitle),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.inkSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_falush_logo),
+                        contentDescription = stringResource(R.string.app_name),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.padding(2.dp)
+                    )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.cardSurface,
-                        border = BorderStroke(1.dp, colors.hairlineBorder),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .clickable(onClick = onOpenTypographySheet)
-                            .testTag("typography_switcher_button")
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.inkPrimary
+                        )
+                        Surface(
+                            color = colors.accentTurquoiseSoft,
+                            shape = CircleShape
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "تنظیمات",
-                                tint = colors.accentTurquoise,
-                                modifier = Modifier.size(18.dp)
-                            )
                             Text(
-                                text = "تنظیمات",
-                                style = MaterialTheme.typography.labelLarge,
+                                text = "آفلاین",
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.inkPrimary
+                                color = colors.accentTurquoise,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
                             )
                         }
                     }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.cardSurface,
-                        border = BorderStroke(1.dp, colors.hairlineBorder),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .clickable(onClick = onToggleTheme)
-                            .testTag("theme_toggle_button")
-                    ) {
-                        Box(
-                            modifier = Modifier.size(40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (colors.isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                                contentDescription = stringResource(R.string.cd_theme_toggle),
-                                tint = if (colors.isDark) colors.accentGold else colors.inkPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.app_subtitle),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
-            HorizontalDivider(thickness = 0.75.dp, color = colors.hairlineBorder)
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .springPressScale(settingsPressed)
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .background(pillBg, CircleShape)
+                        .border(1.dp, pillBorder, CircleShape)
+                        .clickable(
+                            interactionSource = settingsInteraction,
+                            indication = null,
+                            onClick = onOpenTypographySheet
+                        )
+                        .testTag("typography_switcher_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "تنظیمات",
+                            tint = colors.accentTurquoise,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "تنظیمات",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.inkPrimary
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .springPressScale(themePressed)
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(pillBg, CircleShape)
+                        .border(1.dp, pillBorder, CircleShape)
+                        .clickable(
+                            interactionSource = themeInteraction,
+                            indication = null,
+                            onClick = onToggleTheme
+                        )
+                        .testTag("theme_toggle_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (colors.isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                        contentDescription = stringResource(R.string.cd_theme_toggle),
+                        tint = if (colors.isDark) colors.accentGold else colors.inkPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
+        HorizontalDivider(thickness = 0.75.dp, color = colors.hairlineBorder)
     }
 }
 
@@ -248,11 +266,12 @@ fun FloatingBottomDock(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalEditorialColors.current
+    val targetIndex = activeTab.ordinal.toFloat()
     val animatedTabIndexState = animateFloatAsState(
-        targetValue = activeTab.ordinal.toFloat(),
+        targetValue = targetIndex,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.66f,
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "dock_sliding_pill_index"
     )
@@ -261,6 +280,7 @@ fun FloatingBottomDock(
     val onClickDivan = remember(onSelectTab) { { onSelectTab(AppTab.DIVAN) } }
     val onClickRecent = remember(onSelectTab) { { onSelectTab(AppTab.RECENT_FALS) } }
     val onClickBookmarks = remember(onSelectTab) { { onSelectTab(AppTab.BOOKMARKS) } }
+    val dockShape = remember { RoundedCornerShape(28.dp) }
 
     Box(
         modifier = modifier
@@ -269,11 +289,12 @@ fun FloatingBottomDock(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = colors.dockSurface,
-            border = BorderStroke(1.dp, colors.hairlineBorder),
-            shadowElevation = if (colors.isDark) 6.dp else 3.dp,
+        LiquidGlassContainer(
+            shape = dockShape,
+            cornerRadiusDp = 28.dp,
+            refractionStrengthPx = 22f,
+            blurRadiusDp = 16.dp,
+            tintOverride = if (colors.isLiquidGlass) colors.glassDockSurface else colors.dockSurface,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
@@ -292,14 +313,28 @@ fun FloatingBottomDock(
                         } else {
                             idx
                         }
-                        val pillX = visualIndex * (pillWidth + gapPx)
+                        // Liquid droplet stretch during spring travel between tabs
+                        val travel = abs(targetIndex - idx)
+                        val stretch = (pillWidth * (travel * 0.26f).coerceAtMost(0.30f))
+                        val center = visualIndex * (pillWidth + gapPx) + pillWidth * 0.5f
+                        val morphedWidth = pillWidth + stretch
+                        val pillX = (center - morphedWidth * 0.5f).coerceIn(0f, (size.width - morphedWidth).coerceAtLeast(0f))
                         val cornerPx = 22.dp.toPx()
                         drawRoundRect(
                             color = colors.accentTurquoise,
                             topLeft = Offset(pillX, 0f),
-                            size = Size(pillWidth, size.height),
+                            size = Size(morphedWidth, size.height),
                             cornerRadius = CornerRadius(cornerPx, cornerPx)
                         )
+                        if (colors.isLiquidGlass) {
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.28f),
+                                topLeft = Offset(pillX + 1.dp.toPx(), 1.dp.toPx()),
+                                size = Size((morphedWidth - 2.dp.toPx()).coerceAtLeast(0f), (size.height - 2.dp.toPx()).coerceAtLeast(0f)),
+                                cornerRadius = CornerRadius(cornerPx, cornerPx),
+                                style = Stroke(width = 1.dp.toPx())
+                            )
+                        }
                     },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -484,95 +519,204 @@ fun PersianOrnamentDivider(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TypographyAndThemeSheet(
     selectedFont: PersianFontOption,
     selectedPalette: ColorPaletteTheme,
     fontScale: Float,
     themeMode: ThemeMode,
+    isLiquidGlassEnabled: Boolean = true,
     onSelectFont: (PersianFontOption) -> Unit,
     onSelectPalette: (ColorPaletteTheme) -> Unit,
     onChangeFontScale: (Float) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    onToggleLiquidGlass: (Boolean) -> Unit = {},
     onDismiss: () -> Unit
 ) {
+    BackHandler(onBack = onDismiss)
+
     val colors = LocalEditorialColors.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val fontFamilyResolver = LocalFontFamilyResolver.current
-
-    // Preload Compose FontFamily cache asynchronously when sheet opens to smooth preview scrolling
-    LaunchedEffect(fontFamilyResolver) {
-        for (option in PersianFontOption.entries) {
-            runCatching {
-                fontFamilyResolver.preload(option.toFontFamily())
-            }
-        }
-    }
-
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
     // Keep slider dragging local so global MaterialTheme.typography only rebuilds once settled
     var sliderScale by remember(fontScale) { mutableFloatStateOf(fontScale) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = colors.paperBackground,
-        contentColor = colors.inkPrimary
+    val scrimInteraction = remember { MutableInteractionSource() }
+    val sheetInteraction = remember { MutableInteractionSource() }
+    val sheetShape = remember { RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp) }
+    val optionCardShape = remember { RoundedCornerShape(20.dp) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = if (colors.isDark) 0.62f else 0.42f))
+            .clickable(
+                interactionSource = scrimInteraction,
+                indication = null,
+                onClick = onDismiss
+            ),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        LazyColumn(
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        LiquidGlassContainer(
+            shape = sheetShape,
+            cornerRadiusDp = 32.dp,
+            refractionStrengthPx = 18f,
+            blurRadiusDp = 18.dp,
+            tintOverride = if (colors.isLiquidGlass) {
+                colors.paperBackground.copy(alpha = if (colors.isDark) 0.86f else 0.90f)
+            } else {
+                colors.paperBackground
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 600.dp)
-                .testTag("typography_sheet")
+                .heightIn(max = screenHeightDp * 0.88f)
+                .clickable(
+                    interactionSource = sheetInteraction,
+                    indication = null,
+                    onClick = {}
+                )
         ) {
-            item(key = "header_controls") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "تنظیمات ظاهر، پالت رنگی و قلم",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.inkPrimary
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
+                // Sheet drag indicator + header close button
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp, start = 20.dp, end = 20.dp, bottom = 2.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .width(42.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(colors.inkSecondary.copy(alpha = 0.35f))
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "هر قلم با پیش‌نمایش زنده نمایش داده شده تا پیش از انتخاب، شکل واقعی آن را ببینید.",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.inkSecondary
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    // 1. Color Palette Selector
-                    Text(
-                        text = "پالت رنگی برنامه",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.inkPrimary
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .minimumInteractiveComponentSize()
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.elevatedSurface, CircleShape)
+                            .clickable(onClick = onDismiss)
+                            .testTag("close_settings_sheet_button"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        items(ColorPaletteTheme.entries, key = { it.id }) { palette ->
-                            val isSelected = palette == selectedPalette
-                            val onPaletteClick = remember(palette, onSelectPalette) {
-                                { onSelectPalette(palette) }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (isSelected) colors.accentTurquoiseSoft else colors.cardSurface,
-                                border = BorderStroke(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) colors.accentTurquoise else colors.hairlineBorder
-                                ),
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "بستن",
+                            tint = colors.inkPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("typography_sheet")
+                ) {
+                    item(key = "header_controls") {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "تنظیمات ظاهر، پالت رنگی و قلم",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.inkPrimary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "هر قلم با پیش‌نمایش زنده نمایش داده شده تا پیش از انتخاب، شکل واقعی آن را ببینید.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.inkSecondary
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // 0. Liquid Glass Theme Toggle (Default ON)
+                            Row(
                                 modifier = Modifier
-                                    .width(152.dp)
+                                    .fillMaxWidth()
+                                    .clip(optionCardShape)
+                                    .background(
+                                        if (isLiquidGlassEnabled) colors.accentTurquoiseSoft else colors.cardSurface,
+                                        optionCardShape
+                                    )
+                                    .border(
+                                        width = if (isLiquidGlassEnabled) 1.5.dp else 1.dp,
+                                        color = if (isLiquidGlassEnabled) colors.accentTurquoise else colors.hairlineBorder,
+                                        shape = optionCardShape
+                                    )
+                                    .clickable { onToggleLiquidGlass(!isLiquidGlassEnabled) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .testTag("liquid_glass_toggle"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "نمای شیشه مایع (Liquid Glass)",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.inkPrimary
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "انکسار نور واقعی، فیزیک فنری و لبه‌های شیشه‌ای نرم (پیش‌فرض)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.inkSecondary
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Switch(
+                                    checked = isLiquidGlassEnabled,
+                                    onCheckedChange = onToggleLiquidGlass,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = colors.accentTurquoise,
+                                        uncheckedThumbColor = colors.inkSecondary,
+                                        uncheckedTrackColor = colors.elevatedSurface
+                                    )
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            // 1. Color Palette Selector
+                            Text(
+                                text = "پالت رنگی برنامه",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.inkPrimary
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(ColorPaletteTheme.entries, key = { it.id }) { palette ->
+                                    val isSelected = palette == selectedPalette
+                                    val onPaletteClick = remember(palette, onSelectPalette) {
+                                        { onSelectPalette(palette) }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = if (isSelected) colors.accentTurquoiseSoft else colors.cardSurface,
+                                        border = BorderStroke(
+                                            width = if (isSelected) 2.dp else 1.dp,
+                                            color = if (isSelected) colors.accentTurquoise else colors.hairlineBorder
+                                        ),
+                                        modifier = Modifier
+                                            .width(152.dp)
                                     .clip(RoundedCornerShape(20.dp))
                                     .clickable(onClick = onPaletteClick)
                                     .testTag("palette_option_${palette.id}")
@@ -801,56 +945,52 @@ fun TypographyAndThemeSheet(
                     { onSelectFont(fontOption) }
                 }
 
-                Surface(
-                    onClick = onSelectThisFont,
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (selected) colors.accentTurquoiseSoft else colors.cardSurface,
-                    border = BorderStroke(
-                        width = if (selected) 1.5.dp else 1.dp,
-                        color = if (selected) colors.accentTurquoise else colors.hairlineBorder
-                    ),
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("font_option_${fontOption.id}")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = fontOption.titleFa,
-                                style = titleTextStyle
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        color = if (selected) colors.cardSurface.copy(alpha = 0.7f) else colors.elevatedSurface,
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                            ) {
-                                Text(
-                                    text = "«دل می‌رود ز دستم صاحب‌دلان خدا را»",
-                                    style = previewTextStyle,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        RadioButton(
-                            selected = selected,
-                            onClick = onSelectThisFont,
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = colors.accentTurquoise,
-                                unselectedColor = colors.inkSecondary
-                            )
+                        .clip(optionCardShape)
+                        .background(if (selected) colors.accentTurquoiseSoft else colors.cardSurface, optionCardShape)
+                        .border(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) colors.accentTurquoise else colors.hairlineBorder,
+                            shape = optionCardShape
                         )
+                        .clickable(onClick = onSelectThisFont)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("font_option_${fontOption.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = fontOption.titleFa,
+                            style = titleTextStyle
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    color = if (selected) colors.cardSurface.copy(alpha = 0.7f) else colors.elevatedSurface,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                        ) {
+                            Text(
+                                text = "«دل می‌رود ز دستم صاحب‌دلان خدا را»",
+                                style = previewTextStyle,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    RadioButton(
+                        selected = selected,
+                        onClick = onSelectThisFont,
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = colors.accentTurquoise,
+                            unselectedColor = colors.inkSecondary
+                        )
+                    )
                 }
             }
 
@@ -895,8 +1035,10 @@ fun TypographyAndThemeSheet(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
+            }
+        }
             }
         }
     }

@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +48,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -127,7 +131,7 @@ fun DivanBrowserScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.paperBackground),
+            .background(if (colors.isLiquidGlass) Color.Transparent else colors.paperBackground),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -379,7 +383,7 @@ fun RecentFalsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.paperBackground),
+            .background(if (colors.isLiquidGlass) Color.Transparent else colors.paperBackground),
         contentAlignment = Alignment.TopCenter
     ) {
         when {
@@ -537,7 +541,7 @@ fun BookmarksScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.paperBackground),
+            .background(if (colors.isLiquidGlass) Color.Transparent else colors.paperBackground),
         contentAlignment = Alignment.TopCenter
     ) {
         when {
@@ -638,80 +642,82 @@ private fun GhazalEditorialCard(
     onToggleBookmark: () -> Unit
 ) {
     val colors = LocalEditorialColors.current
+    val cardShape = remember { RoundedCornerShape(22.dp) }
+    val badgeShape = remember { RoundedCornerShape(16.dp) }
+    val cardBg = if (colors.isLiquidGlass) colors.glassSurface else colors.cardSurface
+    val cardBorder = if (colors.isLiquidGlass) colors.glassHighlightBorder else colors.hairlineBorder
 
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
-        color = colors.cardSurface,
-        border = BorderStroke(1.dp, colors.hairlineBorder),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("ghazal_card_${summary.id}")
+            .clip(cardShape)
+            .background(cardBg, cardShape)
+            .border(1.dp, cardBorder, cardShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("ghazal_card_${summary.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .size(48.dp)
+                .background(colors.accentTurquoiseSoft, badgeShape),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(colors.accentTurquoiseSoft, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
+            Text(
+                text = summary.numberFa,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.accentTurquoise
+            )
+        }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = summary.numberFa,
+                    text = summary.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = colors.accentTurquoise
+                    color = colors.inkPrimary
+                )
+                Text(
+                    text = "• ${summary.coupletsCountFa} بیت",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.accentGold
                 )
             }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = summary.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.inkPrimary
-                    )
-                    Text(
-                        text = "• ${summary.coupletsCountFa} بیت",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.accentGold
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                if (summary.previewVerse.isNotEmpty()) {
-                    Text(
-                        text = summary.previewVerse,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.inkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = onToggleBookmark,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("bookmark_item_btn_${summary.id}")
-            ) {
-                Icon(
-                    imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = stringResource(R.string.bookmark_toggle),
-                    tint = if (isBookmarked) colors.accentTurquoise else colors.inkSecondary
+            Spacer(modifier = Modifier.height(4.dp))
+            if (summary.previewVerse.isNotEmpty()) {
+                Text(
+                    text = summary.previewVerse,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+
+        Box(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(CircleShape)
+                .clickable(onClick = onToggleBookmark)
+                .padding(8.dp)
+                .testTag("bookmark_item_btn_${summary.id}"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                contentDescription = stringResource(R.string.bookmark_toggle),
+                tint = if (isBookmarked) colors.accentTurquoise else colors.inkSecondary
+            )
         }
     }
 }

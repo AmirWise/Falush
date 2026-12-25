@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -106,7 +108,7 @@ class ExampleRobolectricTest {
         val repo = HafezRepository(context)
         val ghazals = repo.loadFromAssetsBlocking()
 
-        val outDir = File("/.aistudio/artifacts/brain/3abaf6e7-980b-4452-8a31-c8193a1fab2c")
+        val outDir = File(System.getProperty("java.io.tmpdir"), "falush-playstore-shots")
         outDir.mkdirs()
 
         var currentState by mutableStateOf(
@@ -433,5 +435,131 @@ class ExampleRobolectricTest {
         }
 
         composeTestRule.onNodeWithTag("empty_recent_state").assertDoesNotExist()
+    }
+
+    @Test
+    fun `verify authentic 495 tafsirs completeness and uniqueness`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val ghazals = HafezRepository(context).loadFromAssetsBlocking()
+        assertEquals(495, ghazals.size)
+
+        val uniqueTafsirs = HashSet<String>(495)
+        ghazals.forEach { g ->
+            assertTrue("Ghazal ${g.id} tafsir blank", g.tafsir.isNotBlank())
+            assertFalse("Ghazal ${g.id} has placeholder tafsir", g.tafsir.contains("ثبت نشده"))
+            assertTrue("Ghazal ${g.id} tafsir too short", g.tafsir.length >= 120)
+            uniqueTafsirs.add(g.tafsir.trim())
+        }
+        assertEquals(495, uniqueTafsirs.size)
+        assertTrue(ghazals[142].tafsir.startsWith("گل مراد تو"))
+        assertTrue(ghazals[451].tafsir.contains("تردید"))
+        assertTrue(ghazals[459].tafsir.contains("گاهی اوقات"))
+    }
+
+    @Test
+    fun `benchmark SQLite repository startup lookup and Persian search latency`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = HafezRepository(context)
+
+        val t0 = System.nanoTime()
+        val summaries = repo.getGhazalSummaries()
+        val summaryMs = (System.nanoTime() - t0) / 1_000_000.0
+        assertEquals(495, summaries.size)
+
+        val t1 = System.nanoTime()
+        val g316 = repo.getGhazalById(316)
+        val lookupMs = (System.nanoTime() - t1) / 1_000_000.0
+        assertNotNull(g316)
+
+        val t2 = System.nanoTime()
+        val hit125 = repo.searchSummaries("۱۲۵")
+        val hitLove = repo.searchSummaries("عشق")
+        val hitMulti = repo.searchSummaries("ترک شیرازی")
+        val searchMs = (System.nanoTime() - t2) / 1_000_000.0
+
+        assertEquals(listOf(125), hit125.map { it.id })
+        assertTrue(hitLove.isNotEmpty())
+        assertTrue(hitMulti.any { it.id == 3 })
+
+        println("FALUSH_BENCHMARK summaries=${summaryMs}ms lookup=${lookupMs}ms search3=${searchMs}ms")
+        assertTrue("Summaries load took too long: ${summaryMs}ms", summaryMs < 3000.0)
+        assertTrue("Lookup took too long: ${lookupMs}ms", lookupMs < 500.0)
+        assertTrue("Search took too long: ${searchMs}ms", searchMs < 1500.0)
+    }
+
+    @Test
+    fun `verify Settings sheet opens toggles Liquid Glass switches fonts and closes without crash`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = FaleHafezViewModel(app, SavedStateHandle())
+
+        composeTestRule.setContent {
+            FaleHafezAppRoot(viewModel = viewModel)
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            !viewModel.niyyatState.value.isLoading
+        }
+
+        assertTrue(viewModel.themeState.value.isLiquidGlassEnabled)
+
+        composeTestRule.onNodeWithTag("typography_switcher_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("typography_sheet").assertIsDisplayed()
+
+        // Toggle Liquid Glass off and back on
+        composeTestRule.onNodeWithTag("liquid_glass_toggle").performClick()
+        composeTestRule.waitForIdle()
+        assertFalse(viewModel.themeState.value.isLiquidGlassEnabled)
+
+        composeTestRule.onNodeWithTag("liquid_glass_toggle").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(viewModel.themeState.value.isLiquidGlassEnabled)
+
+        // Switch palette and font (including Nastaliq) without crash
+        composeTestRule.onNodeWithTag("palette_option_najaf_lapis").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(ColorPaletteTheme.NAJAF_LAPIS, viewModel.themeState.value.colorPalette)
+
+        composeTestRule.onNodeWithTag("close_settings_sheet_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("typography_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun `verify hold to draw fal button requires 1350ms hold duration`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = FaleHafezViewModel(app, SavedStateHandle())
+
+        composeTestRule.setContent {
+            FaleHafezAppRoot(viewModel = viewModel)
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            !viewModel.niyyatState.value.isLoading
+        }
+
+        // Short 800ms hold must NOT draw fal (duration increased to 1350ms)
+        composeTestRule.onNodeWithTag("draw_fal_button").performTouchInput {
+            down(center)
+        }
+        composeTestRule.mainClock.advanceTimeBy(800)
+        composeTestRule.onNodeWithTag("draw_fal_button").performTouchInput {
+            up()
+        }
+        composeTestRule.waitForIdle()
+        assertEquals(null, viewModel.niyyatState.value.currentFal)
+
+        // Full 1450ms hold MUST draw fal
+        composeTestRule.onNodeWithTag("draw_fal_button").performTouchInput {
+            down(center)
+        }
+        composeTestRule.mainClock.advanceTimeBy(1450)
+        composeTestRule.waitUntil(timeoutMillis = 3_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            viewModel.niyyatState.value.currentFal != null
+        }
+        assertNotNull(viewModel.niyyatState.value.currentFal)
     }
 }

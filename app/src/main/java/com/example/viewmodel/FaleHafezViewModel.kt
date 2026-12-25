@@ -1,10 +1,7 @@
 package com.example.viewmodel
 
 import android.app.Application
-import android.content.Context
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.text.font.FontFamily
-import androidx.core.content.res.ResourcesCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -21,7 +18,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -57,7 +53,8 @@ data class ThemeUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorPalette: ColorPaletteTheme = ColorPaletteTheme.SHIRAZ_TURQUOISE,
     val selectedFont: PersianFontOption = PersianFontOption.VAZIRMATN,
-    val fontScale: Float = 1.0f
+    val fontScale: Float = 1.0f,
+    val isLiquidGlassEnabled: Boolean = true
 )
 
 @Immutable
@@ -154,13 +151,11 @@ class FaleHafezViewModel @JvmOverloads constructor(
     private val _optimisticPalette = MutableStateFlow<ColorPaletteTheme?>(null)
     private val _optimisticFont = MutableStateFlow<PersianFontOption?>(null)
     private val _optimisticFontScale = MutableStateFlow<Float?>(null)
+    private val _optimisticLiquidGlass = MutableStateFlow<Boolean?>(null)
 
     private val drawMutex = Mutex()
     private var pendingDrawOnLoad = false
     private var toastCounter = 0L
-
-    @Volatile
-    private var fontsWarmed = false
 
     val isSettingsLoaded: StateFlow<Boolean> = _isSettingsLoaded.asStateFlow()
 
@@ -177,6 +172,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
             _optimisticPalette.compareAndSet(persisted.colorPalette, null)
             _optimisticFont.compareAndSet(persisted.selectedFont, null)
             _optimisticFontScale.compareAndSet(persisted.fontScale, null)
+            _optimisticLiquidGlass.compareAndSet(persisted.isLiquidGlassEnabled, null)
         }
         .stateIn(
             scope = viewModelScope,
@@ -189,13 +185,21 @@ class FaleHafezViewModel @JvmOverloads constructor(
         _optimisticThemeMode,
         _optimisticPalette,
         _optimisticFont,
-        _optimisticFontScale
-    ) { persisted, mode, palette, font, scale ->
+        _optimisticFontScale,
+        _optimisticLiquidGlass
+    ) { values ->
+        val persisted = values[0] as UserSettings
+        val mode = values[1] as ThemeMode?
+        val palette = values[2] as ColorPaletteTheme?
+        val font = values[3] as PersianFontOption?
+        val scale = values[4] as Float?
+        val liquidGlass = values[5] as Boolean?
         persisted.copy(
             themeMode = mode ?: persisted.themeMode,
             colorPalette = palette ?: persisted.colorPalette,
             selectedFont = font ?: persisted.selectedFont,
-            fontScale = scale ?: persisted.fontScale
+            fontScale = scale ?: persisted.fontScale,
+            isLiquidGlassEnabled = liquidGlass ?: persisted.isLiquidGlassEnabled
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
@@ -209,7 +213,8 @@ class FaleHafezViewModel @JvmOverloads constructor(
                 themeMode = settings.themeMode,
                 colorPalette = settings.colorPalette,
                 selectedFont = settings.selectedFont,
-                fontScale = settings.fontScale
+                fontScale = settings.fontScale,
+                isLiquidGlassEnabled = settings.isLiquidGlassEnabled
             )
         }
         .distinctUntilChanged()
@@ -220,7 +225,8 @@ class FaleHafezViewModel @JvmOverloads constructor(
                 themeMode = bootSettings.themeMode,
                 colorPalette = bootSettings.colorPalette,
                 selectedFont = bootSettings.selectedFont,
-                fontScale = bootSettings.fontScale
+                fontScale = bootSettings.fontScale,
+                isLiquidGlassEnabled = bootSettings.isLiquidGlassEnabled
             )
         )
 
@@ -326,7 +332,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(5_000),
         initialValue = DivanUiState()
     )
 
@@ -342,7 +348,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(5_000),
         initialValue = RecentFalsUiState()
     )
 
@@ -361,7 +367,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
         )
     }.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(5_000),
         initialValue = BookmarksUiState()
     )
 
@@ -614,25 +620,6 @@ class FaleHafezViewModel @JvmOverloads constructor(
 
     fun setTypographySheetOpen(open: Boolean) {
         _isTypographySheetOpen.value = open
-        if (open && !fontsWarmed) {
-            fontsWarmed = true
-            warmFontCacheOffMainThread(getApplication())
-        }
-    }
-
-    private fun warmFontCacheOffMainThread(context: Context) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val entries = PersianFontOption.entries
-            for (i in entries.indices) {
-                runCatching {
-                    ResourcesCompat.getFont(context, entries[i].fontResId)
-                }
-                // Yield briefly between heavy font parses to avoid IO/CPU contention with sheet opening
-                if (i == 0 || entries[i] == PersianFontOption.NASTALIQ) {
-                    delay(12L)
-                }
-            }
-        }
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -678,6 +665,15 @@ class FaleHafezViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 preferencesRepository.setFontScale(clamped)
+            }
+        }
+    }
+
+    fun setLiquidGlassEnabled(enabled: Boolean) {
+        _optimisticLiquidGlass.value = enabled
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                preferencesRepository.setLiquidGlassEnabled(enabled)
             }
         }
     }

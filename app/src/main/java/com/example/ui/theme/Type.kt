@@ -1,13 +1,10 @@
 package com.example.ui.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontLoadingStrategy
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -110,54 +107,19 @@ enum class PersianFontOption(
 }
 
 private fun createStaticFontFamily(resId: Int): FontFamily = FontFamily(
-    Font(resId = resId, weight = FontWeight.Normal)
-)
-
-@OptIn(ExperimentalTextApi::class)
-private fun createVariableWeightFontFamily(resId: Int): FontFamily = FontFamily(
     Font(
         resId = resId,
         weight = FontWeight.Normal,
-        style = FontStyle.Normal,
-        loadingStrategy = FontLoadingStrategy.Blocking,
-        variationSettings = FontVariation.Settings(
-            FontWeight.Normal,
-            FontStyle.Normal,
-            FontVariation.weight(400)
-        )
-    ),
+        loadingStrategy = FontLoadingStrategy.Blocking
+    )
+)
+
+// Async loading prevents UI thread stalls and variable-font native crashes on Settings open.
+private fun createAsyncFontFamily(resId: Int): FontFamily = FontFamily(
     Font(
         resId = resId,
-        weight = FontWeight.Medium,
-        style = FontStyle.Normal,
-        loadingStrategy = FontLoadingStrategy.Blocking,
-        variationSettings = FontVariation.Settings(
-            FontWeight.Medium,
-            FontStyle.Normal,
-            FontVariation.weight(500)
-        )
-    ),
-    Font(
-        resId = resId,
-        weight = FontWeight.SemiBold,
-        style = FontStyle.Normal,
-        loadingStrategy = FontLoadingStrategy.Blocking,
-        variationSettings = FontVariation.Settings(
-            FontWeight.SemiBold,
-            FontStyle.Normal,
-            FontVariation.weight(600)
-        )
-    ),
-    Font(
-        resId = resId,
-        weight = FontWeight.Bold,
-        style = FontStyle.Normal,
-        loadingStrategy = FontLoadingStrategy.Blocking,
-        variationSettings = FontVariation.Settings(
-            FontWeight.Bold,
-            FontStyle.Normal,
-            FontVariation.weight(700)
-        )
+        weight = FontWeight.Normal,
+        loadingStrategy = FontLoadingStrategy.Async
     )
 )
 
@@ -166,34 +128,34 @@ val VazirmatnFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
     createStaticFontFamily(R.font.vazirmatn)
 }
 val EstedadFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
-    createStaticFontFamily(R.font.estedad)
+    createAsyncFontFamily(R.font.estedad)
 }
 val ShabnamFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
-    createStaticFontFamily(R.font.shabnam)
+    createAsyncFontFamily(R.font.shabnam)
 }
 val SahelFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
-    createStaticFontFamily(R.font.sahel)
+    createAsyncFontFamily(R.font.sahel)
 }
 val ParastooFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
-    createStaticFontFamily(R.font.parastoo)
+    createAsyncFontFamily(R.font.parastoo)
 }
 val TanhaFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
-    createStaticFontFamily(R.font.tanha)
+    createAsyncFontFamily(R.font.tanha)
 }
 val SamimFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
-    createStaticFontFamily(R.font.samim)
+    createAsyncFontFamily(R.font.samim)
 }
 val NastaliqFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
-    createVariableWeightFontFamily(R.font.noto_nastaliq_urdu)
+    createAsyncFontFamily(R.font.noto_nastaliq_urdu)
 }
 val AmiriFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
-    createStaticFontFamily(R.font.amiri)
+    createAsyncFontFamily(R.font.amiri)
 }
 val NotoNaskhFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
-    createVariableWeightFontFamily(R.font.noto_naskh_arabic)
+    createAsyncFontFamily(R.font.noto_naskh_arabic)
 }
 val LalezarFontFamily: FontFamily by lazy(LazyThreadSafetyMode.PUBLICATION) {
-    createStaticFontFamily(R.font.lalezar)
+    createAsyncFontFamily(R.font.lalezar)
 }
 
 fun PersianFontOption.toFontFamily(): FontFamily = when (this) {

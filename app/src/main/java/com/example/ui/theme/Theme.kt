@@ -44,8 +44,18 @@ data class EditorialExtendedColors(
     val accentTerracotta: Color,
     val hairlineBorder: Color,
     val isDark: Boolean,
-    val palette: ColorPaletteTheme
-)
+    val palette: ColorPaletteTheme,
+    val isLiquidGlass: Boolean = true
+) {
+    val glassSurface: Color
+        get() = if (isDark) cardSurface.copy(alpha = 0.72f) else cardSurface.copy(alpha = 0.76f)
+    val glassDockSurface: Color
+        get() = if (isDark) dockSurface.copy(alpha = 0.58f) else dockSurface.copy(alpha = 0.64f)
+    val glassHighlightBorder: Color
+        get() = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.82f)
+    val glassEdgeRim: Color
+        get() = if (isDark) accentTurquoise.copy(alpha = 0.30f) else accentTurquoise.copy(alpha = 0.22f)
+}
 
 val LocalEditorialColors = staticCompositionLocalOf {
     buildExtendedColors(ColorPaletteTheme.SHIRAZ_TURQUOISE, isDark = false)
@@ -61,9 +71,10 @@ val ModernAppShapes = Shapes(
 
 fun buildExtendedColors(
     palette: ColorPaletteTheme,
-    isDark: Boolean
+    isDark: Boolean,
+    isLiquidGlass: Boolean = true
 ): EditorialExtendedColors {
-    return when (palette) {
+    val base = when (palette) {
         ColorPaletteTheme.SHIRAZ_TURQUOISE -> if (!isDark) {
             EditorialExtendedColors(
                 paperBackground = Color(0xFFF6F8F7),
@@ -234,6 +245,7 @@ fun buildExtendedColors(
             )
         }
     }
+    return base.copy(isLiquidGlass = isLiquidGlass)
 }
 
 @Composable
@@ -242,6 +254,7 @@ fun FaleHafezTheme(
     colorPalette: ColorPaletteTheme = ColorPaletteTheme.SHIRAZ_TURQUOISE,
     selectedFont: PersianFontOption = PersianFontOption.VAZIRMATN,
     fontScale: Float = 1.0f,
+    isLiquidGlassEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -251,8 +264,12 @@ fun FaleHafezTheme(
         ThemeMode.DARK -> true
     }
 
-    val extendedColors = androidx.compose.runtime.remember(colorPalette, useDarkTheme) {
-        buildExtendedColors(palette = colorPalette, isDark = useDarkTheme)
+    val extendedColors = androidx.compose.runtime.remember(colorPalette, useDarkTheme, isLiquidGlassEnabled) {
+        buildExtendedColors(
+            palette = colorPalette,
+            isDark = useDarkTheme,
+            isLiquidGlass = isLiquidGlassEnabled
+        )
     }
 
     val colorScheme = androidx.compose.runtime.remember(extendedColors, useDarkTheme) {

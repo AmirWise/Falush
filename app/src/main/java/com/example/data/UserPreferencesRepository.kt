@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -30,6 +31,7 @@ data class UserSettings(
     val colorPalette: ColorPaletteTheme = ColorPaletteTheme.SHIRAZ_TURQUOISE,
     val selectedFont: PersianFontOption = PersianFontOption.VAZIRMATN,
     val fontScale: Float = 1.0f,
+    val isLiquidGlassEnabled: Boolean = true,
     val bookmarkedIds: Set<Int> = emptySet(),
     val recentFalIds: List<Int> = emptyList()
 )
@@ -43,6 +45,7 @@ class UserPreferencesRepository(context: Context) {
         val COLOR_PALETTE = stringPreferencesKey("color_palette")
         val SELECTED_FONT = stringPreferencesKey("selected_font")
         val FONT_SCALE = floatPreferencesKey("font_scale")
+        val LIQUID_GLASS_ENABLED = booleanPreferencesKey("liquid_glass_enabled")
         val BOOKMARKED_IDS = stringSetPreferencesKey("bookmarked_ghazal_ids")
         val RECENT_FAL_IDS = stringPreferencesKey("recent_fal_ids_csv")
     }
@@ -64,11 +67,13 @@ class UserPreferencesRepository(context: Context) {
                 ?: PersianFontOption.VAZIRMATN.id
         )
         val fontScale = bootPrefs.getFloat(BOOT_KEY_FONT_SCALE, 1.0f).coerceIn(0.85f, 1.35f)
+        val isLiquidGlassEnabled = bootPrefs.getBoolean(BOOT_KEY_LIQUID_GLASS, true)
         return UserSettings(
             themeMode = themeMode,
             colorPalette = colorPalette,
             selectedFont = fontOption,
-            fontScale = fontScale
+            fontScale = fontScale,
+            isLiquidGlassEnabled = isLiquidGlassEnabled
         )
     }
 
@@ -78,6 +83,7 @@ class UserPreferencesRepository(context: Context) {
             .putString(BOOT_KEY_COLOR_PALETTE, settings.colorPalette.id)
             .putString(BOOT_KEY_SELECTED_FONT, settings.selectedFont.id)
             .putFloat(BOOT_KEY_FONT_SCALE, settings.fontScale)
+            .putBoolean(BOOT_KEY_LIQUID_GLASS, settings.isLiquidGlassEnabled)
             .apply()
     }
 
@@ -90,6 +96,7 @@ class UserPreferencesRepository(context: Context) {
             prefs[Keys.SELECTED_FONT] ?: PersianFontOption.VAZIRMATN.id
         )
         val fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.35f)
+        val isLiquidGlassEnabled = prefs[Keys.LIQUID_GLASS_ENABLED] ?: true
         val rawBookmarks = prefs[Keys.BOOKMARKED_IDS]
         val bookmarks = if (rawBookmarks.isNullOrEmpty()) {
             emptySet()
@@ -103,6 +110,7 @@ class UserPreferencesRepository(context: Context) {
             colorPalette = colorPalette,
             selectedFont = fontOption,
             fontScale = fontScale,
+            isLiquidGlassEnabled = isLiquidGlassEnabled,
             bookmarkedIds = bookmarks,
             recentFalIds = recentIds
         )
@@ -136,6 +144,13 @@ class UserPreferencesRepository(context: Context) {
         bootPrefs.edit().putFloat(BOOT_KEY_FONT_SCALE, clamped).apply()
         appContext.dataStore.edit { prefs ->
             prefs[Keys.FONT_SCALE] = clamped
+        }
+    }
+
+    suspend fun setLiquidGlassEnabled(enabled: Boolean) {
+        bootPrefs.edit().putBoolean(BOOT_KEY_LIQUID_GLASS, enabled).apply()
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.LIQUID_GLASS_ENABLED] = enabled
         }
     }
 
@@ -189,5 +204,6 @@ class UserPreferencesRepository(context: Context) {
         const val BOOT_KEY_COLOR_PALETTE = "boot_color_palette"
         const val BOOT_KEY_SELECTED_FONT = "boot_selected_font"
         const val BOOT_KEY_FONT_SCALE = "boot_font_scale"
+        const val BOOT_KEY_LIQUID_GLASS = "boot_liquid_glass"
     }
 }
