@@ -14,8 +14,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.printToString
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -510,7 +512,12 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("typography_switcher_button").performClick()
         shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("typography_sheet").assertIsDisplayed()
+        runCatching {
+            composeTestRule.onNodeWithTag("typography_sheet").assertIsDisplayed()
+        }.onFailure { err ->
+            println("DEBUG_SETTINGS_TREE:\n" + composeTestRule.onRoot(useUnmergedTree = true).printToString())
+            throw err
+        }
 
         // Toggle Liquid Glass off and back on
         composeTestRule.onNodeWithTag("liquid_glass_toggle").performClick()
