@@ -503,6 +503,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
         if (origin != null && origin != AppTab.NIYYAT) {
             setReaderOrigin(null)
             _activeTab.value = origin
+            _chromeState.update { it.copy(activeTab = origin) }
             savedStateHandle[KEY_ACTIVE_TAB] = origin.id
 
             val savedNiyyatId = _savedNiyyatFalId.value

@@ -544,6 +544,12 @@ fun TypographyAndThemeSheet(
     val sheetInteraction = remember { MutableInteractionSource() }
     val sheetShape = remember { RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp) }
     val optionCardShape = remember { RoundedCornerShape(20.dp) }
+    val sheetBg = if (colors.isLiquidGlass) {
+        colors.paperBackground.copy(alpha = if (colors.isDark) 0.94f else 0.96f)
+    } else {
+        colors.paperBackground
+    }
+    val sheetBorderColor = if (colors.isLiquidGlass) colors.glassHighlightBorder else colors.hairlineBorder
 
     Box(
         modifier = Modifier
@@ -556,16 +562,10 @@ fun TypographyAndThemeSheet(
             ),
         contentAlignment = Alignment.BottomCenter
     ) {
-        LiquidGlassContainer(
+        Surface(
             shape = sheetShape,
-            cornerRadiusDp = 32.dp,
-            refractionStrengthPx = 18f,
-            blurRadiusDp = 18.dp,
-            tintOverride = if (colors.isLiquidGlass) {
-                colors.paperBackground.copy(alpha = if (colors.isDark) 0.86f else 0.90f)
-            } else {
-                colors.paperBackground
-            },
+            color = sheetBg,
+            border = BorderStroke(1.dp, sheetBorderColor),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 600.dp)
@@ -621,7 +621,7 @@ fun TypographyAndThemeSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
+                        .heightIn(max = screenHeightDp * 0.78f)
                         .testTag("typography_sheet")
                 ) {
                     item(key = "header_controls") {
