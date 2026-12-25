@@ -44,16 +44,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="debug-build-${{ github.run_number }}"
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          TAG="v${VERSION}"
+          APK_NAME="falush-v${VERSION}.apk"
           APK_FILE=$(ls app/build/outputs/apk/fast/*.apk | head -n 1)
-          cp "$APK_FILE" falush-debug.apk
+          cp "$APK_FILE" "$APK_NAME"
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$TAG" falush-debug.apk --repo "${{ github.repository }}" --clobber
+            gh release upload "$TAG" "$APK_NAME" --repo "${{ github.repository }}" --clobber
           else
-            gh release create "$TAG" falush-debug.apk \
+            gh release create "$TAG" "$APK_NAME" \
               --repo "${{ github.repository }}" \
               --target "${{ github.sha }}" \
-              --title "Falush Optimized APK (#${{ github.run_number }})" \
-              --notes "R8-optimized, Liquid Glass default, updated 495 authentic tafsirs. Built from commit ${GITHUB_SHA::7} on branch ${GITHUB_REF_NAME}." \
-              --prerelease
+              --title "فالوش (Falush) v${VERSION}" \
+              --notes "نسخهٔ رسمی v${VERSION} اپلیکیشن فالوش — دیوان کامل ۴۹۵ غزل حافظ به همراه تفاسیر معتبر آفلاین، موتور بومی Liquid Glass و بهینه‌سازی کامل R8."
           fi

@@ -1,22 +1,77 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
+<div align="right" dir="rtl">
+
+# فالوش (Falush) — نسخهٔ ۱.۰.۰
+
+**اپلیکیشن اندروید فال حافظ و دیوان کامل ۴۹۵ غزل خواجه شمس‌الدین محمد حافظ شیرازی به همراه تفسیر معتبر، طراحی شیشه مایع (Liquid Glass) و عملکرد کاملاً آفلاین.**
+
+---
+
+## دریافت و نصب نسخهٔ ۱.۰.۰
+
+برای نصب مستقیم روی گوشی اندرویدی، آخرین نسخهٔ بهینه‌شده (`falush-v1.0.0.apk`) را از بخش **[Releases](https://github.com/AmirWise/Falush/releases/latest)** دریافت کنید.
+
+> **نکتهٔ امضای برنامه:** خروجی‌های `falush-v1.0.0.apk` برای نصب شخصی و به‌روزرسانی مستقیم با کلید آزمایشی (`debug.keystore`) امضا شده‌اند. در صورت نصب نسخهٔ منتشرشده در گوگل‌پلی یا نسخه‌ای با کلید متفاوت، لازم است ابتدا نسخهٔ قبلی را حذف کنید.
+
+---
+
+## ویژگی‌های کلیدی
+
+* **۱۰۰٪ آفلاین و فوق‌سریع:** تمام ۴۹۵ غزل، تفاسیر، دیتابیس جستجو و فونت‌ها درون برنامه تعبیه شده‌اند و هیچ نیازی به اینترنت یا سرور خارجی نیست.
+* **تفاسیر معتبر و بازبینی‌شده:** مجموعهٔ کامل ۴۹۵ تفسیر فال حافظ هم‌تراز با مطلع دقیق غزل‌ها، بدون موارد ناقص و با ویراستاری و نیم‌فاصلهٔ استاندارد فارسی.
+* **نمای شیشه مایع (Liquid Glass) به‌عنوان پوستهٔ پیش‌فرض:**
+  * شیدر بومی AGSL (`RuntimeShader`) با شکست نور و انکسار واقعی پس‌زمینه، بلور سخت‌افزاری و بازتاب لبه روی اندروید ۱۳ به بالا (به همراه Fallback سبک و بدون لگ روی اندروید ۷ تا ۱۲).
+  * فیزیک فنری و تغییر شکل نرم کپسول ناوبری و دکمهٔ نیت و تفأل.
+  * قابل خاموش/روشن کردن در بخش تنظیمات.
+* **دکمهٔ لمس و نگه‌داشتن (Hold-to-Draw) با بازخورد لمسی:** نگه‌داشتن ۱٫۳۵ ثانیه‌ای برای نیت آرام و گشودن فال با انتخاب تصادفی رمزنگاری‌شده (`SecureRandom`) بدون تکرار در هر نشست.
+* **۱۱ قلم اصیل فارسی و ۵ پالت رنگی ایرانی:**
+  * قلم‌های آفلاین شامل *وزیرمتن، استعداد، شبنم، ساحل، پرستو، تنها، صمیم، نستعلیق، امیری، نسخ ایرانی و لاله‌زار* با پیش‌نمایش زنده و تنظیم اندازهٔ متن (۸۵٪ تا ۱۳۵٪).
+  * پالت‌های رنگی *فیروزهٔ شیراز، لاجوردی کاشان، زعفرانی و اناری، سروستان و ارغوانی شاهانه* به همراه حالت *روشن، تاریک و هماهنگ با سیستم*.
+* **جستجوی آنی در کل دیوان:** جستجو بر اساس شمارهٔ غزل (با ارقام فارسی یا انگلیسی) و کلمات موجود در ابیات و تفاسیر با پشتیبانی از نیم‌فاصله، الف و همزه در دیتابیس SQLite از پیش کامپایل‌شده.
+* **فال‌های اخیر، نشان‌شده‌ها و اشتراک‌گذاری تفکیک‌شده:** امکان کپی یا اشتراک‌گذاری مستقل «فقط شعر»، «فقط تفسیر» یا «متن کامل فال و تفسیر».
+
+---
+
+## ساختار فنی پروژه
+
+* **زبان و رابط کاربری:** Kotlin 2.2 و Jetpack Compose (Material 3) با پشتیبانی کامل RTL
+* **معماری:** AndroidViewModel + StateFlow (بخش‌بندی‌شده برای جلوگیری از رندرهای اضافی)
+* **دادهٔ آفلاین:** SQLite از پیش ایندکس‌شده (`app/src/main/assets/data/falush_divan.db`) + پشتیبان `hafez.json` + DataStore Preferences
+* **موتور گرافیکی:** `app/src/main/java/com/example/ui/theme/LiquidGlass.kt` (AGSL `RuntimeShader` + `RenderEffect` + `rememberGraphicsLayer`)
+* **حداقل نسخهٔ اندروید:** Android 7.0 (API 24) — هدف: Android 16 (API 36)
+
+---
+
+## ساخت پروژه از سورس (Build)
+
+### روش ۱: ساخت خودکار با GitHub Actions
+ورک‌فلوی آماده در مسیر `.github/workflows/build-apk.yml` قرار دارد:
+1. از تب **Actions** گزینهٔ **Build APK** و سپس **Run workflow** را بزنید.
+2. تست‌های واحد و Robolectric (`:app:testDebugUnitTest`) و بیلد بهینه‌شدهٔ R8 (`:app:assembleFast`) به‌صورت خودکار اجرا شده و فایل نهایی هم در **Artifacts** و هم در بخش **Releases** قرار می‌گیرد.
+
+### روش ۲: ساخت محلی در ویندوز
+در صورت داشتن Android SDK و JDK می‌توانید اسکریپت `build-apk.bat` یا دستور زیر را اجرا کنید:
+
+```bat
+gradlew.bat :app:testDebugUnitTest :app:assembleFast
+```
+
+> برای ساخت نسخهٔ نهایی انتشار (Release) به فایل کلید اختصاصی `my-upload-key.jks` و متغیرهای محیطی `STORE_PASSWORD` و `KEY_PASSWORD` نیاز است (این مقادیر هرگز نباید در مخزن قرار داده شوند).
+
+---
+
+## تست‌ها و بنچمارک
+
+مجموعهٔ ۱۷ تست واحد و Robolectric در `app/src/test/java/com/example/` شامل بررسی کامل بودن ۴۹۵ غزل و تفسیر، صحت جستجوی فارسی و نیم‌فاصله، تست باز کردن و تغییر تنظیمات بدون کرش، زمان نگه‌داشتن دکمهٔ فال و بنچمارک دیتابیس آفلاین است:
+
+```text
+FALUSH_BENCHMARK summaries=0.008676ms lookup=0.009087ms search3=17.798078ms
+```
+
+---
+
+## منابع و مالکیت اثر
+
+* **طراحی و توسعه:** وایز استودیو (Wise Studio)
+* **منبع داده‌های تفسیر فال حافظ:** تطبیق و ویراستاری‌شده از مجموعهٔ متن‌باز [FalGir](https://github.com/0xramin/FalGir) (مجوز MIT) و اشعار دیوان حافظ.
+
 </div>
-
-# Run and deploy your AI Studio app
-
-This contains everything you need to run your app locally.
-
-View your app in AI Studio: https://ai.studio/apps/3abaf6e7-980b-4452-8a31-c8193a1fab2c
-
-## Run Locally
-
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
-
-
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
