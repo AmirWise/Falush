@@ -621,6 +621,7 @@ fun TypographyAndThemeSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .testTag("typography_sheet")
                 ) {
                     item(key = "header_controls") {

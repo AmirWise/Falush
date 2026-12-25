@@ -165,6 +165,22 @@ class FaleHafezViewModel @JvmOverloads constructor(
      */
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    private val _themeState = MutableStateFlow(
+        ThemeUiState(
+            themeMode = bootSettings.themeMode,
+            colorPalette = bootSettings.colorPalette,
+            selectedFont = bootSettings.selectedFont,
+            fontScale = bootSettings.fontScale,
+            isLiquidGlassEnabled = bootSettings.isLiquidGlassEnabled
+        )
+    )
+    val themeState: StateFlow<ThemeUiState> = _themeState.asStateFlow()
+
+    private val _chromeState = MutableStateFlow(
+        AppChromeUiState(activeTab = _activeTab.value)
+    )
+    val chromeState: StateFlow<AppChromeUiState> = _chromeState.asStateFlow()
+
     private val persistedSettingsFlow: StateFlow<UserSettings> = preferencesRepository.settingsFlow
         .onEach { persisted ->
             _isSettingsLoaded.value = true
@@ -173,6 +189,15 @@ class FaleHafezViewModel @JvmOverloads constructor(
             _optimisticFont.compareAndSet(persisted.selectedFont, null)
             _optimisticFontScale.compareAndSet(persisted.fontScale, null)
             _optimisticLiquidGlass.compareAndSet(persisted.isLiquidGlassEnabled, null)
+            _themeState.update {
+                ThemeUiState(
+                    themeMode = _optimisticThemeMode.value ?: persisted.themeMode,
+                    colorPalette = _optimisticPalette.value ?: persisted.colorPalette,
+                    selectedFont = _optimisticFont.value ?: persisted.selectedFont,
+                    fontScale = _optimisticFontScale.value ?: persisted.fontScale,
+                    isLiquidGlassEnabled = _optimisticLiquidGlass.value ?: persisted.isLiquidGlassEnabled
+                )
+            }
         }
         .stateIn(
             scope = viewModelScope,
@@ -182,68 +207,19 @@ class FaleHafezViewModel @JvmOverloads constructor(
 
     private val effectiveSettingsFlow: StateFlow<UserSettings> = combine(
         persistedSettingsFlow,
-        _optimisticThemeMode,
-        _optimisticPalette,
-        _optimisticFont,
-        _optimisticFontScale,
-        _optimisticLiquidGlass
-    ) { values ->
-        val persisted = values[0] as UserSettings
-        val mode = values[1] as ThemeMode?
-        val palette = values[2] as ColorPaletteTheme?
-        val font = values[3] as PersianFontOption?
-        val scale = values[4] as Float?
-        val liquidGlass = values[5] as Boolean?
+        _themeState
+    ) { persisted, theme ->
         persisted.copy(
-            themeMode = mode ?: persisted.themeMode,
-            colorPalette = palette ?: persisted.colorPalette,
-            selectedFont = font ?: persisted.selectedFont,
-            fontScale = scale ?: persisted.fontScale,
-            isLiquidGlassEnabled = liquidGlass ?: persisted.isLiquidGlassEnabled
+            themeMode = theme.themeMode,
+            colorPalette = theme.colorPalette,
+            selectedFont = theme.selectedFont,
+            fontScale = theme.fontScale,
+            isLiquidGlassEnabled = theme.isLiquidGlassEnabled
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = bootSettings
-    )
-
-    val themeState: StateFlow<ThemeUiState> = effectiveSettingsFlow
-        .map { settings ->
-            ThemeUiState(
-                themeMode = settings.themeMode,
-                colorPalette = settings.colorPalette,
-                selectedFont = settings.selectedFont,
-                fontScale = settings.fontScale,
-                isLiquidGlassEnabled = settings.isLiquidGlassEnabled
-            )
-        }
-        .distinctUntilChanged()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = ThemeUiState(
-                themeMode = bootSettings.themeMode,
-                colorPalette = bootSettings.colorPalette,
-                selectedFont = bootSettings.selectedFont,
-                fontScale = bootSettings.fontScale,
-                isLiquidGlassEnabled = bootSettings.isLiquidGlassEnabled
-            )
-        )
-
-    val chromeState: StateFlow<AppChromeUiState> = combine(
-        _activeTab,
-        _isTypographySheetOpen,
-        _toastEvent
-    ) { tab, sheetOpen, toast ->
-        AppChromeUiState(
-            activeTab = tab,
-            isTypographySheetOpen = sheetOpen,
-            toastEvent = toast
-        )
-    }.distinctUntilChanged().stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.Eagerly,
-        initialValue = AppChromeUiState(activeTab = _activeTab.value)
     )
 
     private val recentSummariesFlow = combine(
@@ -591,6 +567,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
                 setReaderOrigin(null)
             }
             _activeTab.value = tab
+            _chromeState.update { it.copy(activeTab = tab) }
             savedStateHandle[KEY_ACTIVE_TAB] = tab.id
         }
     }
@@ -603,6 +580,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
     private fun setCurrentFalAndPersist(ghazal: Ghazal?, tab: AppTab) {
         _currentFalGhazal.value = ghazal
         _activeTab.value = tab
+        _chromeState.update { it.copy(activeTab = tab) }
         savedStateHandle[KEY_CURRENT_FAL_ID] = ghazal?.id
         savedStateHandle[KEY_ACTIVE_TAB] = tab.id
     }
@@ -620,10 +598,12 @@ class FaleHafezViewModel @JvmOverloads constructor(
 
     fun setTypographySheetOpen(open: Boolean) {
         _isTypographySheetOpen.value = open
+        _chromeState.update { it.copy(isTypographySheetOpen = open) }
     }
 
     fun setThemeMode(mode: ThemeMode) {
         _optimisticThemeMode.value = mode
+        _themeState.update { it.copy(themeMode = mode) }
         viewModelScope.launch {
             withContext(NonCancellable) {
                 preferencesRepository.setThemeMode(mode)
@@ -633,6 +613,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
 
     fun setColorPalette(palette: ColorPaletteTheme) {
         _optimisticPalette.value = palette
+        _themeState.update { it.copy(colorPalette = palette) }
         viewModelScope.launch {
             withContext(NonCancellable) {
                 preferencesRepository.setColorPalette(palette)
@@ -641,7 +622,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
     }
 
     fun cycleThemeMode(isSystemDark: Boolean = false) {
-        val current = _optimisticThemeMode.value ?: persistedSettingsFlow.value.themeMode
+        val current = _themeState.value.themeMode
         val next = when (current) {
             ThemeMode.SYSTEM -> if (isSystemDark) ThemeMode.LIGHT else ThemeMode.DARK
             ThemeMode.LIGHT -> ThemeMode.DARK
@@ -652,6 +633,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
 
     fun setSelectedFont(font: PersianFontOption) {
         _optimisticFont.value = font
+        _themeState.update { it.copy(selectedFont = font) }
         viewModelScope.launch {
             withContext(NonCancellable) {
                 preferencesRepository.setSelectedFont(font)
@@ -662,6 +644,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
     fun setFontScale(scale: Float) {
         val clamped = scale.coerceIn(0.85f, 1.35f)
         _optimisticFontScale.value = clamped
+        _themeState.update { it.copy(fontScale = clamped) }
         viewModelScope.launch {
             withContext(NonCancellable) {
                 preferencesRepository.setFontScale(clamped)
@@ -671,6 +654,7 @@ class FaleHafezViewModel @JvmOverloads constructor(
 
     fun setLiquidGlassEnabled(enabled: Boolean) {
         _optimisticLiquidGlass.value = enabled
+        _themeState.update { it.copy(isLiquidGlassEnabled = enabled) }
         viewModelScope.launch {
             withContext(NonCancellable) {
                 preferencesRepository.setLiquidGlassEnabled(enabled)
@@ -688,11 +672,14 @@ class FaleHafezViewModel @JvmOverloads constructor(
 
     fun showToast(message: String) {
         toastCounter += 1L
-        _toastEvent.value = ToastEvent(id = toastCounter, message = message)
+        val event = ToastEvent(id = toastCounter, message = message)
+        _toastEvent.value = event
+        _chromeState.update { it.copy(toastEvent = event) }
     }
 
     fun clearToast() {
         _toastEvent.value = null
+        _chromeState.update { it.copy(toastEvent = null) }
     }
 
     companion object {

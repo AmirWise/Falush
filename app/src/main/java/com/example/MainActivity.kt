@@ -220,11 +220,7 @@ fun FaleHafezAppRoot(viewModel: FaleHafezViewModel) {
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = chromeState.isTypographySheetOpen,
-                    enter = fadeIn(animationSpec = tween(160)),
-                    exit = fadeOut(animationSpec = tween(130))
-                ) {
+                if (chromeState.isTypographySheetOpen) {
                     TypographyAndThemeSheet(
                         selectedFont = themeState.selectedFont,
                         selectedPalette = themeState.colorPalette,

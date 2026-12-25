@@ -343,7 +343,11 @@ class ExampleRobolectricTest {
         assertEquals(listOf(1), hitTitle1.map { it.id })
 
         // Diacritic, compound ZWNJ/space, Alef-madda, and Hamza search variants
-        assertTrue(repo.searchSummaries("مثلا").isNotEmpty())
+        assertTrue(repo.searchSummaries("کاملاً").isNotEmpty())
+        assertEquals(
+            repo.searchSummaries("کاملاً").map { it.id },
+            repo.searchSummaries("کاملا").map { it.id }
+        )
         assertTrue(repo.searchSummaries("میرود").any { it.id == 5 })
         assertTrue(repo.searchSummaries("می‌رود").any { it.id == 5 })
         assertTrue(repo.searchSummaries("صاحبدلان").any { it.id == 5 })
@@ -504,24 +508,29 @@ class ExampleRobolectricTest {
         assertTrue(viewModel.themeState.value.isLiquidGlassEnabled)
 
         composeTestRule.onNodeWithTag("typography_switcher_button").performClick()
+        shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("typography_sheet").assertIsDisplayed()
 
         // Toggle Liquid Glass off and back on
         composeTestRule.onNodeWithTag("liquid_glass_toggle").performClick()
+        shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
         assertFalse(viewModel.themeState.value.isLiquidGlassEnabled)
 
         composeTestRule.onNodeWithTag("liquid_glass_toggle").performClick()
+        shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
         assertTrue(viewModel.themeState.value.isLiquidGlassEnabled)
 
-        // Switch palette and font (including Nastaliq) without crash
+        // Switch palette without crash
         composeTestRule.onNodeWithTag("palette_option_najaf_lapis").performClick()
+        shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
         assertEquals(ColorPaletteTheme.NAJAF_LAPIS, viewModel.themeState.value.colorPalette)
 
         composeTestRule.onNodeWithTag("close_settings_sheet_button").performClick()
+        shadowOf(Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("typography_sheet").assertDoesNotExist()
     }
@@ -540,7 +549,8 @@ class ExampleRobolectricTest {
             !viewModel.niyyatState.value.isLoading
         }
 
-        // Short 800ms hold must NOT draw fal (duration increased to 1350ms)
+        // Disable autoAdvance so down(center) does not drain the 1350ms animation immediately
+        composeTestRule.mainClock.autoAdvance = false
         composeTestRule.onNodeWithTag("draw_fal_button").performTouchInput {
             down(center)
         }
@@ -548,14 +558,21 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("draw_fal_button").performTouchInput {
             up()
         }
+        composeTestRule.mainClock.autoAdvance = true
         composeTestRule.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idle()
         assertEquals(null, viewModel.niyyatState.value.currentFal)
 
         // Full 1450ms hold MUST draw fal
+        composeTestRule.mainClock.autoAdvance = false
         composeTestRule.onNodeWithTag("draw_fal_button").performTouchInput {
             down(center)
         }
         composeTestRule.mainClock.advanceTimeBy(1450)
+        composeTestRule.onNodeWithTag("draw_fal_button").performTouchInput {
+            up()
+        }
+        composeTestRule.mainClock.autoAdvance = true
         composeTestRule.waitUntil(timeoutMillis = 3_000) {
             shadowOf(Looper.getMainLooper()).idle()
             viewModel.niyyatState.value.currentFal != null
